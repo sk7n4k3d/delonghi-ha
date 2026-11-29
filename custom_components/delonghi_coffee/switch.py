@@ -489,7 +489,7 @@ class DeLonghiPowerSwitch(CoordinatorEntity[DeLonghiCoordinator], SwitchEntity):
                 "persistent_notification",
                 "dismiss",
                 {"notification_id": f"delonghi_blocking_alarms_{self._dsn}"},
-                blocking=False,
+                blocking=True,
             )
         except Exception as err:  # noqa: BLE001 — a notification failure must not break the update
             _LOGGER.debug("Skipping persistent_notification dismiss: %s", err)

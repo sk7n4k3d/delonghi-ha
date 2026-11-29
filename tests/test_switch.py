@@ -1035,6 +1035,7 @@ class TestBlockingAlarmsAnnouncement:
             assert sw.hass.services.async_call.called is dismissed
             if dismissed:
                 assert sw.hass.services.async_call.call_args.args[:2] == ("persistent_notification", "dismiss")
+                assert sw.hass.services.async_call.call_args.kwargs["blocking"] is True
                 assert sw._blocking_alarm_notified is False
 
         asyncio.run(run())
