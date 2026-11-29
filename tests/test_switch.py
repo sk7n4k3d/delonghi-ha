@@ -960,6 +960,49 @@ class TestBlockingAlarmsAnnouncement:
 
         asyncio.run(run())
 
+    def test_water_alarm_keeps_other_current_blocking_alarms(self):
+        async def run():
+            sw = _make_switch()
+            sw.hass = _make_hass()
+            sw.hass.services.async_call = AsyncMock()
+            sw.coordinator.data = {
+                "machine_state": "Turning On",
+                "alarms": [{"bit": 0, "name": "Water Tank Empty"}, {"bit": 12, "name": "Hydraulic Problem"}],
+            }
+            with patch.object(switch_mod, "_WATER_ALARM_DELAY", 0):
+                await sw._check_water_alarm_after_power_on()
+                await asyncio.sleep(0)
+            message = sw.hass.services.async_call.call_args.args[2]["message"]
+            assert "Water Tank Empty" in message
+            assert "Hydraulic Problem" in message
+
+        asyncio.run(run())
+
+    def test_no_water_or_retry_task_created_after_removal_during_power_send(self):
+        async def run():
+            sw = _make_switch()
+            sw._model = "DL-millcore"
+            sw.hass = _make_hass()
+            entered = asyncio.Event()
+            release = asyncio.Event()
+
+            async def send(_command):
+                entered.set()
+                await release.wait()
+                return True
+
+            sw.coordinator.send_command_lan = send
+            with patch.object(switch_mod, "_WAKE_DELAY", 0):
+                power_on = asyncio.create_task(sw.async_turn_on())
+                await entered.wait()
+                await sw.async_will_remove_from_hass()
+                release.set()
+                await power_on
+            assert sw._water_alarm_task is None
+            assert sw._retry_task is None
+
+        asyncio.run(run())
+
     def test_turn_off_cancels_water_task_created_while_waiting_for_lock(self):
         async def run():
             sw = _make_switch()
@@ -993,6 +1036,42 @@ class TestBlockingAlarmsAnnouncement:
             if dismissed:
                 assert sw.hass.services.async_call.call_args.args[:2] == ("persistent_notification", "dismiss")
                 assert sw._blocking_alarm_notified is False
+
+        asyncio.run(run())
+
+    def test_failed_dismissal_is_retried_on_next_update(self):
+        async def run():
+            sw = _make_switch()
+            sw.hass = _make_hass()
+            sw.hass.services.async_call = AsyncMock(side_effect=[RuntimeError("unavailable"), None])
+            sw._blocking_alarm_notified = True
+            sw.coordinator.data = {"machine_state": "Ready", "alarms": []}
+            sw._reconcile_monitor_state()
+            await asyncio.sleep(0)
+            assert sw._blocking_alarm_notified is True
+            sw._reconcile_monitor_state()
+            await asyncio.sleep(0)
+            assert sw.hass.services.async_call.await_count == 2
+            assert sw._blocking_alarm_notified is False
+
+        asyncio.run(run())
+
+    def test_failed_dismissal_scheduling_is_retried_on_next_update(self):
+        async def run():
+            sw = _make_switch()
+            sw.hass = _make_hass()
+            scheduler = sw.hass.async_create_task
+            sw.hass.services.async_call = AsyncMock()
+            sw._blocking_alarm_notified = True
+            sw.coordinator.data = {"machine_state": "Ready", "alarms": []}
+            sw.hass.async_create_task = MagicMock(side_effect=RuntimeError("unavailable"))
+            sw._reconcile_monitor_state()
+            assert sw._blocking_alarm_notified is True
+            sw.hass.async_create_task = scheduler
+            sw._reconcile_monitor_state()
+            await asyncio.sleep(0)
+            assert sw.hass.services.async_call.await_count == 1
+            assert sw._blocking_alarm_notified is False
 
         asyncio.run(run())
 

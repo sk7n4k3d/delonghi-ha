@@ -95,6 +95,7 @@ class DeLonghiPowerSwitch(CoordinatorEntity[DeLonghiCoordinator], SwitchEntity):
         self._dsn = dsn
         self._model = model
         self._water_alarm_task: asyncio.Task | None = None
+        self._removing = False
         self._assumed_on = False
         self._last_commanded_on: bool | None = None
         self._monitor_stale_count: int = 0
@@ -138,6 +139,7 @@ class DeLonghiPowerSwitch(CoordinatorEntity[DeLonghiCoordinator], SwitchEntity):
         # at an alarm that is no longer true.
         self._no_response_notified = False
         self._blocking_alarm_notified = False
+        self._blocking_alarm_dismiss_task: asyncio.Task | None = None
         self._attr_unique_id = f"{dsn}_power"
         self._attr_has_entity_name = True
         self._attr_translation_key = "power"
@@ -181,13 +183,16 @@ class DeLonghiPowerSwitch(CoordinatorEntity[DeLonghiCoordinator], SwitchEntity):
         alarms = self.coordinator.data.get("alarms")
         if (
             self._blocking_alarm_notified
+            and (self._blocking_alarm_dismiss_task is None or self._blocking_alarm_dismiss_task.done())
             and not _state_is_not_on(state)
             and isinstance(alarms, list)
             and not any(isinstance(a, dict) and a.get("bit") in BLOCKING_ALARM_BITS for a in alarms)
         ):
-            self._blocking_alarm_notified = False
-            with contextlib.suppress(Exception):
-                self.hass.async_create_task(self._dismiss_blocking_alarm_notification())
+            dismissal = self._dismiss_blocking_alarm_notification()
+            try:
+                self._blocking_alarm_dismiss_task = self.hass.async_create_task(dismissal)
+            except Exception:  # noqa: BLE001 — retry on the next coordinator update
+                dismissal.close()
 
         if self._no_response_notified and not _state_is_not_on(state):
             # The machine woke up after we told the user it ignored us — the
@@ -330,6 +335,8 @@ class DeLonghiPowerSwitch(CoordinatorEntity[DeLonghiCoordinator], SwitchEntity):
                 if not await self.coordinator.send_command_lan(POWER_ON_CMD):
                     await self.hass.async_add_executor_job(self._api.send_command, self._dsn, POWER_ON_CMD)
                 _LOGGER.info("Power ON command sent")
+                if self._removing:
+                    return
                 if defer_water:
                     self._water_alarm_task = self.hass.async_create_background_task(
                         self._check_water_alarm_after_power_on(),
@@ -343,6 +350,9 @@ class DeLonghiPowerSwitch(CoordinatorEntity[DeLonghiCoordinator], SwitchEntity):
                         await self.hass.async_add_executor_job(self._api.request_monitor, self._dsn)
                 except (DeLonghiApiError, DeLonghiAuthError):
                     pass
+
+                if self._removing:
+                    return
 
                 self._last_commanded_on = True
                 self._monitor_stale_count = 0
@@ -412,8 +422,8 @@ class DeLonghiPowerSwitch(CoordinatorEntity[DeLonghiCoordinator], SwitchEntity):
         if data.get("machine_state") != "Turning On":
             return
         alarms = data.get("alarms") or []
-        water = [a for a in alarms if isinstance(a, dict) and a.get("bit") == 0]
-        self._announce_blocking_alarms_for_power_on(alarms=water)
+        if any(isinstance(a, dict) and a.get("bit") == 0 for a in alarms):
+            self._announce_blocking_alarms_for_power_on(alarms=alarms)
 
     def _announce_blocking_alarms_for_power_on(
         self, *, exclude_water: bool = False, alarms: list | None = None
@@ -483,6 +493,8 @@ class DeLonghiPowerSwitch(CoordinatorEntity[DeLonghiCoordinator], SwitchEntity):
             )
         except Exception as err:  # noqa: BLE001 — a notification failure must not break the update
             _LOGGER.debug("Skipping persistent_notification dismiss: %s", err)
+        else:
+            self._blocking_alarm_notified = False
 
     @property
     def _no_response_notification_id(self) -> str:
@@ -833,6 +845,7 @@ class DeLonghiPowerSwitch(CoordinatorEntity[DeLonghiCoordinator], SwitchEntity):
 
     async def async_will_remove_from_hass(self) -> None:
         """Cancel the pending power-on retry task, if any, before teardown."""
+        self._removing = True
         if self._water_alarm_task is not None and not self._water_alarm_task.done():
             self._water_alarm_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
