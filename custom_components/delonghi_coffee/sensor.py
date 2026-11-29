@@ -40,6 +40,11 @@ _ELETTA_ESPRESSO_ACTIONS = frozenset({4, 6, 7, 10, 11, 13, 14})
 # Allow a regular 60 s poll plus clock skew. Reject older snapshots and
 # frames too far ahead of Home Assistant's clock.
 _ELETTA_BREW_MONITOR_TIME_TOLERANCE = 90
+# Issue #113: PrimaDonna Soul coffee stages reported over LAN. The table
+# contains decoded state/action/progress, not raw coffee captures; retain the
+# full millcore monitor framing/CRC witness and do not generalise to cloud.
+_MILLCORE_COFFEE_ACTIONS = frozenset({4, 5, 6, 8, 9, 10, 11, 13, 14, 16})
+_MILLCORE_BREW_MONITOR_TIME_TOLERANCE = 90
 
 COUNTER_SENSORS: dict[str, dict[str, Any]] = {
     # Core counters
@@ -171,6 +176,7 @@ class DeLonghiStatusSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity)
         # DL-striker-cb only. An unverified sibling keeps the plain cloud state
         # rather than a guessed inference: widen it on a capture, not by analogy.
         self._eletta_brew_display = oem_model == "DL-striker-cb"
+        self._millcore_brew_display = oem_model == "DL-millcore"
         self._attr_unique_id = f"{dsn}_status"
         self._attr_has_entity_name = True
         self._attr_translation_key = "machine_status"
@@ -182,8 +188,17 @@ class DeLonghiStatusSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity)
         """Return current machine state."""
         data = self.coordinator.data
         state = data.get("machine_state", "Unknown")
-        if state != "Ready" or not self._eletta_brew_display:
+        if state != "Ready" or not (self._eletta_brew_display or self._millcore_brew_display):
             return state
+
+        if self._millcore_brew_display:
+            source = "lan"
+            actions = _MILLCORE_COFFEE_ACTIONS
+            tolerance = _MILLCORE_BREW_MONITOR_TIME_TOLERANCE
+        else:
+            source = "cloud"
+            actions = _ELETTA_ESPRESSO_ACTIONS
+            tolerance = _ELETTA_BREW_MONITOR_TIME_TOLERANCE
 
         # Apply the inference to the display only. The observed hot-water
         # cycle shared action 6 but had an explicit machine state.
@@ -191,18 +206,19 @@ class DeLonghiStatusSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity)
         progress = data.get("monitor_progress")
         timestamp = data.get("monitor_ts")
         if (
-            data.get("monitor_source") != "cloud"
+            data.get("monitor_source") != source
             or data.get("monitor_stale") is not False
             or type(action) is not int
-            or action not in _ELETTA_ESPRESSO_ACTIONS
+            or action not in actions
             or type(progress) is not int
             or not 0 <= progress <= 100
             or type(timestamp) is not int
-            or abs(time() - timestamp) > _ELETTA_BREW_MONITOR_TIME_TOLERANCE
+            or abs(time() - timestamp) > tolerance
         ):
             return state
 
-        # Require the full frame observed on this firmware and confirm that
+        # Require the full frame format verified on both firmware families
+        # (millcore idle fixture #3/#10, Eletta #83/#89), and confirm that
         # its state, action and progress all came from the same sample.
         frame = DeLonghiApi.decode_monitor_payload(data.get("monitor_raw"))
         if (

@@ -404,6 +404,126 @@ class TestElettaBrewDisplay:
         assert self._sensor(self._data(damaged_frame)).native_value == "Ready"
 
 
+class TestMillcoreBrewDisplay:
+    """#113 history-table observations wrapped in synthetic valid frames.
+
+    No raw coffee frame was supplied in #113. Use the actual millcore idle
+    layout from properties_primadonna_soul_real.json (#3/#10), replacing only
+    state/action/progress/clock and recomputing CRC for negative/positive tests.
+    """
+
+    NOW = 0x6B00E156
+    IDLE = "d012750f00000000000700000000000000d6a369ceb82b"
+
+    @pytest.fixture(autouse=True)
+    def freeze_clock(self, monkeypatch):
+        monkeypatch.setattr(sensor_mod, "time", lambda: self.NOW)
+
+    def _data(self, state=7, action=4, progress=0, timestamp=NOW):
+        body = bytes.fromhex(self.IDLE)[:-6]
+        body = body[:9] + bytes((state, action, progress)) + body[12:]
+        raw = body + crc_hqx(body, 0x1D0F).to_bytes(2, "big") + timestamp.to_bytes(4, "big")
+        parsed = DeLonghiApi.parse_monitor_hex(raw.hex())
+        return {
+            "machine_state": parsed["machine_state"],
+            "monitor_source": "lan",
+            "monitor_stale": False,
+            "monitor_raw": raw.hex(),
+            "monitor_ts": parsed["monitor_ts"],
+            "monitor_action": parsed["action"],
+            "monitor_progress": parsed["progress"],
+        }
+
+    def _sensor(self, data, model="DL-millcore"):
+        return DeLonghiStatusSensor(MagicMock(data=data), "test", "PrimaDonna Soul", "Coffee", None, oem_model=model)
+
+    @pytest.mark.parametrize(
+        ("actions", "progress_values"),
+        [
+            ((4, 6, 8, 9, 10, 11, 13, 14), (0, 49)),  # Cappuccino Mix coffee
+            ((4, 5, 6, 8, 9, 10, 11, 13, 11, 16), (0, 50, 100)),  # Espresso
+        ],
+    )
+    def test_coffee_history_rows(self, actions, progress_values):
+        # The table lists sets/ranges, not per-sample pairs: this is a
+        # synthetic boundary matrix, not a purported raw capture replay.
+        for action in actions:
+            for progress in progress_values:
+                data = self._data(action=action, progress=progress)
+                original = data.copy()
+                assert self._sensor(data).native_value == "Brewing"
+                assert data == original  # Display only; no coordinator side effects.
+
+    @pytest.mark.parametrize(("state", "actions"), [(10, (1, 3, 4, 5, 7)), (10, (1, 4, 12, 14, 18)), (12, (3, 4))])
+    def test_milk_and_milk_rinse_history_rows_keep_explicit_state(self, state, actions):
+        for action in actions:
+            for progress in (0, 14, 49, 100):
+                data = self._data(state=state, action=action, progress=progress)
+                assert self._sensor(data).native_value == data["machine_state"]
+
+    @pytest.mark.parametrize("progress", [0, 1, 49, 99, 100])
+    def test_idle_action_never_infers_from_progress_alone(self, progress):
+        assert self._sensor(self._data(action=0, progress=progress)).native_value == "Ready"
+
+    @pytest.mark.parametrize("action", [1, 2, 3, 7, 12, 15, 17, 18, 255])
+    def test_unobserved_ready_actions_are_not_guessed(self, action):
+        assert self._sensor(self._data(action=action, progress=50)).native_value == "Ready"
+
+    @pytest.mark.parametrize("model", [None, "DL-millcore-other", "DL-striker-cb", "DL-striker-best"])
+    def test_other_models_do_not_get_lan_inference(self, model):
+        assert self._sensor(self._data(), model).native_value == "Ready"
+
+    @pytest.mark.parametrize("state", [0, 3, 4, 5, 6, 8, 11, 29])
+    def test_non_ready_state_is_not_overridden(self, state):
+        data = self._data(state=state)
+        assert self._sensor(data).native_value == data["machine_state"]
+
+    @pytest.mark.parametrize(
+        "changes",
+        [
+            {"monitor_source": "cloud"},
+            {"monitor_source": None},
+            {"monitor_stale": True},
+            {"monitor_stale": None},
+            {"monitor_action": True},
+            {"monitor_action": "4"},
+            {"monitor_action": 4.0},
+            {"monitor_progress": True},
+            {"monitor_progress": None},
+            {"monitor_progress": 1},
+            {"monitor_progress": 101},
+            {"monitor_ts": None},
+            {"monitor_ts": True},
+            {"monitor_ts": NOW - 1},
+            {"monitor_raw": None},
+            {"monitor_raw": "invalid"},
+        ],
+    )
+    def test_incomplete_or_mixed_samples_are_rejected(self, changes):
+        assert self._sensor(self._data() | changes).native_value == "Ready"
+
+    @pytest.mark.parametrize("delta", [-91, 91])
+    def test_stale_or_future_frame_rejected_even_if_flag_says_fresh(self, delta):
+        assert self._sensor(self._data(timestamp=self.NOW + delta)).native_value == "Ready"
+
+    @pytest.mark.parametrize("damage", ["crc", "prefix", "length", "state"])
+    def test_frame_witness_is_required(self, damage):
+        data = self._data()
+        raw = bytearray.fromhex(data["monitor_raw"])
+        if damage == "crc":
+            raw[-6] ^= 1
+        elif damage == "prefix":
+            raw[3] ^= 1
+            raw[-6:-4] = crc_hqx(raw[:-6], 0x1D0F).to_bytes(2, "big")
+        elif damage == "state":
+            raw[9] = 10
+            raw[-6:-4] = crc_hqx(raw[:-6], 0x1D0F).to_bytes(2, "big")
+        else:
+            raw.append(0)
+        data["monitor_raw"] = raw.hex()
+        assert self._sensor(data).native_value == "Ready"
+
+
 class TestApiUsageSensor:
     """Issue #45: the API counters live on their own diagnostic entity."""
 
