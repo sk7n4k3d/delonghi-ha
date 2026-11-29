@@ -120,6 +120,29 @@ select_bean_profile:
           max: 7
           step: 1
 
+select_bean_profile_f0_lan:
+  name: Select Bean Profile F0 (experimental LAN)
+  description: >
+    Test the DL-millcore B9 F0 frame captured in issue 109. Requires an active
+    LAN session and data_request; never falls back to cloud. Uses sensor bean
+    IDs 0-6, not legacy slots 1-7. Index 0 is the Bean Adapt toggle on the
+    reported machine, not a coffee profile. Queued does not mean applied.
+  fields:
+    config_entry_id:
+      name: Configuration entry ID
+      description: Select the intended machine when multiple entries exist.
+      selector:
+        text:
+    bean_index:
+      name: Sensor bean index
+      description: "Exact sensor bean_N index (0-6); Signature=2, Harris=5 in the capture."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 6
+          step: 1
+
 write_bean_profile:
   name: Write Bean Profile
   description: >

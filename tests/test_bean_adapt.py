@@ -17,6 +17,7 @@ grinder level 5=0x04, flag1=0, flag2=1).
 from __future__ import annotations
 
 import time
+from binascii import crc_hqx
 from unittest.mock import MagicMock
 
 import pytest
@@ -286,3 +287,21 @@ class TestWriteBeanSystemFrame:
         assert sent[-2:] == DeLonghiApi._crc16(sent[:-2])
         # Length byte consistency
         assert sent[1] == len(sent) - 1
+
+
+class TestExperimentalF0BeanFrame:
+    @pytest.mark.parametrize("index", range(7))
+    def test_captured_shape_and_crc(self, index):
+        frame = DeLonghiApi.build_bean_select_f0(index)
+        assert frame[:5] == bytes((0x0D, 0x06, 0xB9, 0xF0, index))
+        assert len(frame) == 7
+        assert frame[1] == len(frame) - 1
+        assert frame[-2:] == crc_hqx(frame[:-2], 0x1D0F).to_bytes(2, "big")
+
+    @pytest.mark.parametrize("index", [-1, 7, True, 2.5, "5", None])
+    def test_invalid_index_rejected(self, index):
+        with pytest.raises(DeLonghiApiError, match="whole number"):
+            DeLonghiApi.build_bean_select_f0(index)
+
+    def test_legacy_select_is_unchanged(self):
+        assert DeLonghiApi._build_bean_select_body(2) == bytes.fromhex("0d05b902")

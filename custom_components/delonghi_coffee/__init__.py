@@ -220,6 +220,17 @@ def _register_services(hass: HomeAssistant) -> None:
         except (DeLonghiApiError, DeLonghiAuthError) as err:
             raise HAError(str(err)) from err
 
+    async def handle_select_bean_profile_f0_lan(call) -> None:  # noqa: ANN001
+        _api, coord, _dsn = _resolve_target(hass, call)
+        bean_index = call.data.get("bean_index")
+        if type(bean_index) is not int or not 0 <= bean_index <= 6:
+            raise HAError("Bean index must be a whole number from 0 to 6")
+        try:
+            await coord.async_select_bean_f0_lan(bean_index)
+            await coord.async_refresh_after_command(duration_s=90.0)
+        except (DeLonghiApiError, DeLonghiAuthError) as err:
+            raise HAError(str(err)) from err
+
     async def handle_write_bean_profile(call) -> None:  # noqa: ANN001
         api, _coord, dsn = _resolve_target(hass, call)
         slot = int(call.data["slot"])
@@ -381,6 +392,7 @@ def _register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "cancel_brew", handle_cancel_brew)
     hass.services.async_register(DOMAIN, "sync_recipes", handle_sync_recipes)
     hass.services.async_register(DOMAIN, "select_bean_profile", handle_select_bean_profile)
+    hass.services.async_register(DOMAIN, "select_bean_profile_f0_lan", handle_select_bean_profile_f0_lan)
     hass.services.async_register(DOMAIN, "write_bean_profile", handle_write_bean_profile)
     # OPTIONAL, not ONLY: callers that do not ask for a response keep working
     # exactly as before; the UI, which does ask, gets the inertness report.
@@ -413,6 +425,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.services.async_remove(DOMAIN, "cancel_brew")
             hass.services.async_remove(DOMAIN, "sync_recipes")
             hass.services.async_remove(DOMAIN, "select_bean_profile")
+            hass.services.async_remove(DOMAIN, "select_bean_profile_f0_lan")
             hass.services.async_remove(DOMAIN, "write_bean_profile")
             hass.services.async_remove(DOMAIN, "set_baseline_from_screen")
             hass.services.async_remove(DOMAIN, "reset_local_baseline")

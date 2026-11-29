@@ -7,6 +7,7 @@ diagnostic mode, error paths).
 """
 
 import asyncio
+import base64
 from time import monotonic
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -2139,3 +2140,58 @@ class TestResolveProfile:
 
     def test_zero_explicit_is_not_a_choice(self):
         assert self._coord(selected=0, auto=None).resolve_profile() is None
+
+
+class TestExperimentalF0BeanLan:
+    def _coord(self, alive=True, model="DL-millcore", prop="data_request"):
+        api = _make_api(_oem_model=model, _cmd_property=prop)
+        api.build_bean_select_f0 = DeLonghiApi.build_bean_select_f0
+        api._build_packet = DeLonghiApi._build_packet.__get__(api)
+        coord, _, _ = _make_coord(api)
+        coord._lan_server = _make_lan_server(alive)
+        return coord, api
+
+    def test_harris_frame_is_single_unsigned_packet_with_timestamp(self):
+        coord, api = self._coord()
+        with patch("custom_components.delonghi_coffee.api.time.time", return_value=1_800_000_000):
+            _run(coord.async_select_bean_f0_lan(5))
+        queued = coord._lan_server.enqueue_command.call_args.args[0]["properties"]
+        assert len(queued) == 1  # no compatibility pair / app signature
+        prop = queued[0]["property"]
+        assert prop["name"] == "data_request"
+        assert prop["dsn"] == coord.dsn
+        wire = base64.b64decode(prop["value"])
+        assert len(wire) == 11
+        assert wire == DeLonghiApi.build_bean_select_f0(5) + (1_800_000_000).to_bytes(4, "big")
+        api.send_command.assert_not_called()
+
+    @pytest.mark.parametrize("kind", ["no_server", "no_session", "stale"])
+    def test_no_lan_never_falls_back_to_cloud(self, kind):
+        coord, api = self._coord(alive=kind != "stale")
+        server = coord._lan_server
+        if kind == "no_server":
+            coord._lan_server = None
+        elif kind == "no_session":
+            server.session = None
+        with pytest.raises(DeLonghiApiError, match="active LAN session"):
+            _run(coord.async_select_bean_f0_lan(5))
+        server.enqueue_command.assert_not_called()
+        api.send_command.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("model", "prop"),
+        [("DL-striker-cb", "data_request"), ("DL-millcore", "app_data_request"), ("DL-millcore", None)],
+    )
+    def test_other_model_or_property_rejected(self, model, prop):
+        coord, api = self._coord(model=model, prop=prop)
+        with pytest.raises(DeLonghiApiError, match="requires DL-millcore"):
+            _run(coord.async_select_bean_f0_lan(5))
+        coord._lan_server.enqueue_command.assert_not_called()
+        api.send_command.assert_not_called()
+
+    def test_invalid_index_never_queued(self):
+        coord, api = self._coord()
+        with pytest.raises(DeLonghiApiError):
+            _run(coord.async_select_bean_f0_lan(True))
+        coord._lan_server.enqueue_command.assert_not_called()
+        api.send_command.assert_not_called()
