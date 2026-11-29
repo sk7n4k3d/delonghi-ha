@@ -58,11 +58,14 @@ _RECIPE_NAMES_BY_MODEL = {
     # from 96 to 97, and cold drinks from 11 to 12 on ECAM47070.
     # Issue #105: Caffelatte moved recipe 9 from 0 to 1, total brews from 98 to
     # 99, and hot brews from 86 to 87 on ECAM47070.
+    # Issue #111: Cold Brew Latte moved recipe 123 from 0 to 1 and the cold brew
+    # counter from 12 to 13 on ECAM47070.
     "ECAM47070": {
         **_ELETTA_ULTRA_RECIPE_NAMES,
         9: "recipe_caffelatte_brew_count",
         10: "recipe_flat_white_brew_count",
         51: "recipe_iced_cappuccino_brew_count",
+        123: "recipe_cold_brew_latte_brew_count",
     },
     "ECAM63070": _PRIMADONNA_AROMATIC_RECIPE_NAMES,
 }

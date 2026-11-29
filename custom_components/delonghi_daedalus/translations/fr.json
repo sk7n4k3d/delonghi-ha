@@ -285,6 +285,9 @@
       "recipe_caffelatte_brew_count": {
         "name": "Nombre de caffelattés"
       },
+      "recipe_cold_brew_latte_brew_count": {
+        "name": "Nombre de cold brew lattes"
+      },
       "recipe_iced_latte_macchiato_brew_count": {
         "name": "Nombre de latte macchiatos glacés"
       },
