@@ -207,10 +207,12 @@ Milk-based beverages (cappuccino, latte macchiato, caffe latte, flat white, espr
 | `delonghi_coffee.brew_custom` | Brew a beverage with explicit parameters (quantities, strength, froth level, temperature, profile) |
 | `delonghi_coffee.cancel_brew` | Cancel the brew currently in progress |
 | `delonghi_coffee.sync_recipes` | Force the machine to push its recipes to the cloud (optional `profile` argument) |
-| `delonghi_coffee.select_bean_profile` | Activate one of the 7 Bean Adapt profiles on the machine (ECAM `0xB9`) |
+| `delonghi_coffee.select_bean_profile` | Request a Bean Adapt profile selection (ECAM `0xB9`); cloud acceptance does not confirm the machine changed profiles |
 | `delonghi_coffee.write_bean_profile` | Create or overwrite a Bean Adapt profile — name plus raw temperature/intensity/grinder bytes (ECAM `0xBB`) |
 | `delonghi_coffee.set_baseline_from_screen` | Override counter sensors with values read off the machine's touchscreen — works around the Eletta Explore firmware bug where d5XX/d7XX stats are only pushed to the cloud on rare boot events. Sensors expose `max(cloud, baseline)` |
 | `delonghi_coffee.reset_local_baseline` | Drop every local baseline override and revert sensors to cloud values |
+
+The bean select service accepts slots 1–7, while the bean sensor identifies properties as 0–6. Their mapping has not been confirmed on every model; see [issue #109](https://github.com/sk7n4k3d/delonghi-ha/issues/109).
 
 ## LAN Mode
 
