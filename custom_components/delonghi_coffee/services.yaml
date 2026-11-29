@@ -106,8 +106,9 @@ sync_recipes:
 select_bean_profile:
   name: Select Bean Profile
   description: >
-    Activate one of the 7 Bean Adapt profiles on the machine (ECAM 0xB9).
-    Issue #7 — opcode shared by @MattG-K.
+    Send an ECAM 0xB9 select request for a Bean Adapt profile. Cloud acceptance
+    does not confirm the machine applied it. The relationship between this
+    1-7 slot and the sensor's 0-6 bean IDs is not confirmed on every model.
   fields:
     slot:
       name: Slot
