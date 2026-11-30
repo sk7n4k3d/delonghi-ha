@@ -213,13 +213,14 @@ class TestAsyncSetupEntryHappyPath:
         assert stored["sw_version"] == "2.5"
         # Platforms forwarded
         hass.config_entries.async_forward_entry_setups.assert_awaited_once_with(entry, init_mod.PLATFORMS)
-        # All 7 services registered (5 original + 2 baseline override helpers)
+        # Original services, baseline helpers, and opt-in F0 LAN experiment
         names = {c[0][1] for c in hass.services.async_register.call_args_list}
         assert names == {
             "brew_custom",
             "cancel_brew",
             "sync_recipes",
             "select_bean_profile",
+            "select_bean_profile_f0_lan",
             "write_bean_profile",
             "set_baseline_from_screen",
             "reset_local_baseline",
@@ -719,6 +720,7 @@ class TestAsyncUnloadEntry:
             "cancel_brew",
             "sync_recipes",
             "select_bean_profile",
+            "select_bean_profile_f0_lan",
             "write_bean_profile",
             "set_baseline_from_screen",
             "reset_local_baseline",
@@ -943,3 +945,37 @@ def _ensure_event_loop():
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
     yield
+
+
+class TestExperimentalF0BeanService:
+    def _setup(self):
+        hass = _make_hass()
+        entry = _make_entry()
+        api = _make_fake_api()
+        coord = _make_fake_coord()
+        coord.async_select_bean_f0_lan = AsyncMock()
+        _run_setup_entry(hass, entry, api, coord)
+        return api, coord, _collect_services(hass)["select_bean_profile_f0_lan"]
+
+    def test_dispatches_exact_sensor_index_not_legacy_slot(self):
+        api, coord, handler = self._setup()
+        _run(handler(MagicMock(data={"bean_index": 5})))
+        coord.async_select_bean_f0_lan.assert_awaited_once_with(5)
+        coord.async_refresh_after_command.assert_awaited_once_with(duration_s=90.0)
+        api.select_bean_system.assert_not_called()
+
+    @pytest.mark.parametrize("value", [-1, 7, True, 2.5, "5", None])
+    def test_bad_index_is_not_coerced(self, value):
+        api, coord, handler = self._setup()
+        with pytest.raises(HomeAssistantError, match="whole number"):
+            _run(handler(MagicMock(data={"bean_index": value})))
+        coord.async_select_bean_f0_lan.assert_not_called()
+        api.select_bean_system.assert_not_called()
+
+    def test_lan_error_is_visible_and_does_not_trigger_refresh(self):
+        api, coord, handler = self._setup()
+        coord.async_select_bean_f0_lan.side_effect = DeLonghiApiError("no LAN")
+        with pytest.raises(HomeAssistantError, match="no LAN"):
+            _run(handler(MagicMock(data={"bean_index": 5})))
+        coord.async_refresh_after_command.assert_not_called()
+        api.select_bean_system.assert_not_called()

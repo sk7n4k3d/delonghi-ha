@@ -1850,6 +1850,18 @@ class DeLonghiApi:
         return bytes([0x0D, 0x05, OPCODE_SELECT_BEAN_SYSTEM, slot])
 
     @staticmethod
+    def build_bean_select_f0(bean_index: int) -> bytes:
+        """Experimental #109 capture: B9 F0 + sensor index, not legacy slot.
+
+        Cloud history shows this shape but not successful machine application.
+        Keep it separate from select_bean_system until hardware validation.
+        """
+        if type(bean_index) is not int or not 0 <= bean_index <= 6:
+            raise DeLonghiApiError("Bean index must be a whole number from 0 to 6")
+        body = bytes([0x0D, 0x06, OPCODE_SELECT_BEAN_SYSTEM, 0xF0, bean_index])
+        return body + DeLonghiApi._crc16(body)
+
+    @staticmethod
     def _build_bean_read_body(slot: int) -> bytes:
         """Build Read Bean System (0xBA) body — single slot byte payload."""
         if not 1 <= slot <= 7:

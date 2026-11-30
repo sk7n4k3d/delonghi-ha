@@ -1400,6 +1400,19 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("lan_session_alive probe failed", exc_info=True)
             return False
 
+    async def async_select_bean_f0_lan(self, bean_index: int) -> None:
+        """Queue exactly the unsigned F0 capture over LAN; never cloud-fallback.
+
+        Success here means queued, not applied. No companion 0x90 command is
+        guessed from the structural-only history in #109.
+        """
+        if self.api._oem_model != "DL-millcore" or self.api._cmd_property != "data_request":  # noqa: SLF001
+            raise DeLonghiApiError("Experimental F0 selection requires DL-millcore with data_request")
+        command = self.api.build_bean_select_f0(bean_index)
+        if not await self.send_command_lan(command, shape=False):
+            raise DeLonghiApiError("Experimental F0 selection requires an active LAN session; no cloud command sent")
+        _LAN_LOGGER.info("Experimental bean F0 index %d queued on LAN; application is not confirmed", bean_index)
+
     async def send_command_lan(
         self,
         ecam_bytes: bytes,
@@ -1417,7 +1430,9 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Packet shape matches what the device already receives over Ayla:
         a base64-encoded ECAM command + timestamp (± app_id), wrapped in
-        the Ayla ``properties[].property`` envelope.
+        the Ayla ``properties[].property`` envelope. An explicit ``shape``
+        also selects a single packet shape for non-brew diagnostic commands;
+        None retains the existing compatibility pair for data_request.
         """
         server = self._lan_server
         if server is None or server.session is None:
@@ -1431,7 +1446,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if self._active_shape_receipt is not None and retry_guard is None:
             self._active_shape_receipt.ambiguous = True
-        include_app_id = self.api._cmd_property != "data_request"  # noqa: SLF001
+        include_app_id = (self.api._cmd_property != "data_request") if shape is None else shape  # noqa: SLF001
         property_name = self.api._cmd_property or "app_data_request"  # noqa: SLF001
 
         # A brew is non-idempotent: some firmware executes both shapes.
@@ -1448,7 +1463,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await server.enqueue_command(payload, fetched=receipt)
             return receipt if return_fetch_event else True
 
-        if self.api._cmd_property == "data_request":  # noqa: SLF001
+        if self.api._cmd_property == "data_request" and shape is None:  # noqa: SLF001
             props = []
             for app_id_flag in (False, True):
                 b64 = self.api._build_packet(ecam_bytes, include_app_id=app_id_flag)  # noqa: SLF001
