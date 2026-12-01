@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+### Added
+
+- **Eletta Ultra ECAM47070 names two more brew counters.** Recipe 22 is
+  Tea (#117) and recipe 54 is Iced Flat White (#116).
+
 ## [1.9.13] — 2026-11-24
 
 ### Added

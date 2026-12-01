@@ -31,6 +31,8 @@ Home Assistant registers up to 256 distinct recipe counters per machine. Previou
 | Eletta Ultra ECAM470.75.TXB | 33 | Caffè Crema |
 | Eletta Ultra ECAM470.75.TXB | 35 | Black Eye |
 | Eletta Ultra ECAM470.75.TXB | 52 | Iced Latte Macchiato |
+| Eletta Ultra ECAM47070 | 22 | Tea |
+| Eletta Ultra ECAM47070 | 54 | Iced Flat White |
 | PrimaDonna Aromatic ECAM630.70 | 1 | Espresso |
 | PrimaDonna Aromatic ECAM630.70 | 8 | Latte Macchiato |
 | PrimaDonna Aromatic ECAM630.70 | 15 | Cappuccino Mix |

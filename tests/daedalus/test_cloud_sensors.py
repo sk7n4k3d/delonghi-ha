@@ -727,6 +727,55 @@ def test_recipe_51_iced_cappuccino_translation(translation_file, expected):
     assert translations["entity"]["sensor"]["recipe_iced_cappuccino_brew_count"]["name"] == expected
 
 
+@pytest.mark.parametrize(
+    ("model", "named"),
+    [
+        ("ECAM47070", True),
+        ("ECAM470.70", True),
+        ("ECAM47075", False),
+        ("ECAM470.75.TXB", False),
+        ("ECAM47080", False),
+        ("ECAM63070", False),
+        (None, False),
+    ],
+)
+def test_tea_and_iced_flat_white_labels_are_scoped_and_keep_identity(model, named):
+    coord = _FakeCoordinator(_cloud(recipe_brew_counts={22: 0, 54: 1}), model=model)
+    added: list = []
+    asyncio.run(sp.async_setup_entry(_hass(coord), _entry(), added.extend))
+    tea, iced_flat_white = [entity for entity in added if isinstance(entity, sp.DaedalusRecipeBrewCountSensor)]
+
+    for entity, recipe_id, drink, initial in ((tea, 22, "tea", 0), (iced_flat_white, 54, "iced_flat_white", 1)):
+        object_id = f"recipe_{recipe_id}_brew_count"
+        assert entity.suggested_object_id == object_id
+        assert entity._attr_unique_id == f"SN-TEST_{object_id}"
+        assert entity._attr_translation_key == (f"recipe_{drink}_brew_count" if named else "recipe_brew_count")
+        assert entity.native_value == initial
+
+    coord.update(_cloud(recipe_brew_counts={22: 1, 54: 2}))
+    assert [entity for entity in added if isinstance(entity, sp.DaedalusRecipeBrewCountSensor)] == [
+        tea,
+        iced_flat_white,
+    ]
+    assert (tea.native_value, iced_flat_white.native_value) == (1, 2)
+
+
+@pytest.mark.parametrize(
+    ("translation_file", "tea", "iced_flat_white"),
+    [
+        ("strings.json", "Tea brew count", "Iced Flat White brew count"),
+        ("translations/en.json", "Tea brew count", "Iced Flat White brew count"),
+        ("translations/fr.json", "Nombre de préparations de thé", "Nombre de préparations de Flat White glacé"),
+        ("translations/ro.json", "Număr de preparări de ceai", "Număr de preparări de Flat White cu gheață"),
+    ],
+)
+def test_tea_and_iced_flat_white_translations(translation_file, tea, iced_flat_white):
+    translations = json.loads((Path(sp.__file__).parent / translation_file).read_text(encoding="utf-8"))
+    sensors = translations["entity"]["sensor"]
+    assert sensors["recipe_tea_brew_count"]["name"] == tea
+    assert sensors["recipe_iced_flat_white_brew_count"]["name"] == iced_flat_white
+
+
 def test_recipe_6_americano_name_on_eletta_ultra():
     # Verified on an Eletta Ultra ECAM47070 by the reporter of #99: one Americano
     # on Daedalus v0.5.2 moved the total (90 to 91) and recipe 6 alone (2 to 3).

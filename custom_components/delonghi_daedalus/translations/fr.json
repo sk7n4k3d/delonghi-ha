@@ -267,6 +267,9 @@
       "recipe_latte_macchiato_brew_count": {
         "name": "Nombre de latte macchiatos"
       },
+      "recipe_tea_brew_count": {
+        "name": "Nombre de préparations de thé"
+      },
       "recipe_cafe_con_leche_brew_count": {
         "name": "Nombre de cafés con leche"
       },
@@ -284,6 +287,9 @@
       },
       "recipe_caffelatte_brew_count": {
         "name": "Nombre de caffelattés"
+      },
+      "recipe_iced_flat_white_brew_count": {
+        "name": "Nombre de préparations de Flat White glacé"
       },
       "recipe_cold_brew_latte_brew_count": {
         "name": "Nombre de cold brew lattes"

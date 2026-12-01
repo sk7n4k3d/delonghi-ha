@@ -60,11 +60,15 @@ _RECIPE_NAMES_BY_MODEL = {
     # 99, and hot brews from 86 to 87 on ECAM47070.
     # Issue #111: Cold Brew Latte moved recipe 123 from 0 to 1 and the cold brew
     # counter from 12 to 13 on ECAM47070.
+    # Issues #116 and #117 each verified a single recipe counter increment
+    # after preparing Iced Flat White (54) and Tea (22), respectively.
     "ECAM47070": {
         **_ELETTA_ULTRA_RECIPE_NAMES,
         9: "recipe_caffelatte_brew_count",
         10: "recipe_flat_white_brew_count",
+        22: "recipe_tea_brew_count",
         51: "recipe_iced_cappuccino_brew_count",
+        54: "recipe_iced_flat_white_brew_count",
         123: "recipe_cold_brew_latte_brew_count",
     },
     "ECAM63070": _PRIMADONNA_AROMATIC_RECIPE_NAMES,

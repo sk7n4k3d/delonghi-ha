@@ -267,6 +267,9 @@
       "recipe_latte_macchiato_brew_count": {
         "name": "Număr de preparări de Latte Macchiato"
       },
+      "recipe_tea_brew_count": {
+        "name": "Număr de preparări de ceai"
+      },
       "recipe_cafe_con_leche_brew_count": {
         "name": "Număr de preparări de Café con Leche"
       },
@@ -284,6 +287,9 @@
       },
       "recipe_caffelatte_brew_count": {
         "name": "Număr de preparări de Caffelatte"
+      },
+      "recipe_iced_flat_white_brew_count": {
+        "name": "Număr de preparări de Flat White cu gheață"
       },
       "recipe_cold_brew_latte_brew_count": {
         "name": "Număr de preparări de Cold Brew Latte"
