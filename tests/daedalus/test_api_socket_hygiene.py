@@ -55,6 +55,23 @@ def test_connect_lan_closes_ws_and_raises_connection_error(exc: BaseException) -
     asyncio.run(_run())
 
 
+def test_connect_lan_closes_transport_when_keepalive_cannot_be_enabled() -> None:
+    async def _run() -> None:
+        ws = MagicMock()
+        ws.close = AsyncMock()
+        ws.get_extra_info.return_value.setsockopt.side_effect = OSError("socket lost")
+        client = _lan_api_with_ws(ws)
+        try:
+            with pytest.raises(DaedalusConnectionError, match="socket lost"):
+                await client.connect_lan(host=HOST6, fingerprint="ab" * 32, serial_number="SN1", jwt="jwt")
+            ws.send_str.assert_not_called()
+            ws.close.assert_awaited_once()
+        finally:
+            await client.close()
+
+    asyncio.run(_run())
+
+
 def test_malformed_reply_text_is_host_scrubbed_at_birth() -> None:
     """Machine-controlled frame text (the LanProtocolError message) is scrubbed
     where the Daedalus*Error is built — the coordinator's sanitizer is only
