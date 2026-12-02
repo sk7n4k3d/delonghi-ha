@@ -311,7 +311,7 @@ class DaedalusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return fresh_jwt
 
     async def _async_listen_lan(self, connection: DaedalusLanConnection) -> None:
-        """Keep reading so aiohttp handles heartbeat and close frames."""
+        """Read incoming frames and detect a closed LAN connection."""
         try:
             while not connection.closed:
                 try:
