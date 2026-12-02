@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import inspect
 import re
 import socket
 import ssl
@@ -114,12 +113,12 @@ def _no_redirects_trace() -> aiohttp.TraceConfig:
     return trace
 
 
-def _lan_socket(address: tuple[int, int, int, str, tuple]) -> socket.socket:
-    """Enable kernel keepalive on a LAN connection."""
-    family, kind, protocol, _, _ = address
-    sock = socket.socket(family, kind, protocol)
-    with suppress(OSError):
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+def _configure_lan_keepalive(ws: aiohttp.ClientWebSocketResponse) -> None:
+    """Enable TCP keepalive through the upgraded WebSocket's transport."""
+    sock = ws.get_extra_info("socket")
+    if sock is None:
+        raise OSError("LAN WebSocket has no transport socket")
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
     idle = getattr(socket, "TCP_KEEPIDLE", getattr(socket, "TCP_KEEPALIVE", None))
     for setting, value in (
         (idle, 20),
@@ -129,7 +128,6 @@ def _lan_socket(address: tuple[int, int, int, str, tuple]) -> socket.socket:
         if setting is not None:
             with suppress(OSError):
                 sock.setsockopt(socket.IPPROTO_TCP, setting, value)
-    return sock
 
 
 class DaedalusApi:
@@ -307,12 +305,8 @@ class DaedalusApi:
     # ------------------------------------------------------------------ LAN --
     def _get_lan_session(self) -> aiohttp.ClientSession:
         if self._lan_session is None:
-            connector_options: dict[str, Any] = {"force_close": True}
-            # Home Assistant 2024.11 ships an aiohttp without socket_factory.
-            if "socket_factory" in inspect.signature(aiohttp.TCPConnector).parameters:
-                connector_options["socket_factory"] = _lan_socket
             self._lan_session = aiohttp.ClientSession(
-                connector=aiohttp.TCPConnector(**connector_options),
+                connector=aiohttp.TCPConnector(force_close=True),
                 timeout=_REQUEST_TIMEOUT,
                 trace_configs=[_no_redirects_trace()],
             )
@@ -437,6 +431,8 @@ class DaedalusApi:
         # audit 2026-11-05) raises LanAuthRejectedError; malformed replies are
         # transient too.
         try:
+            # get_extra_info is also available on the minimum supported aiohttp.
+            _configure_lan_keepalive(ws)
             await ws.send_str(build_auth_frame(serial_number=serial_number, jwt=jwt, message=auth_message))
             raw = await ws.receive(timeout=10)
             if raw.type not in (aiohttp.WSMsgType.TEXT, aiohttp.WSMsgType.BINARY):

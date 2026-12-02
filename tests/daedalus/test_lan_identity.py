@@ -6,6 +6,7 @@ import asyncio
 import ipaddress
 import json
 import logging
+import socket
 import ssl
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -90,6 +91,8 @@ def test_preflight_is_credential_free_and_connect_checks_pin_before_http(certifi
                 await client.connect_lan(**kwargs, fingerprint="00" * 32)
             assert not requests
             connection = await client.connect_lan(**kwargs, fingerprint=expected_pin)
+            sock = connection._ws.get_extra_info("socket")
+            assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)
             await connection.close()
             assert requests == [{"Message": "AUTH", "SerialNo": "SN1", "AuthToken": "test-jwt"}]
         finally:

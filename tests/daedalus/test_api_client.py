@@ -8,15 +8,12 @@ server mock is heavier than this scope justifies.
 from __future__ import annotations
 
 import asyncio
-import inspect
-import socket
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 import pytest
 from aiohttp import web
 
-from custom_components.delonghi_daedalus import api as daedalus_api
 from custom_components.delonghi_daedalus.api import (
     DaedalusApi,
     DaedalusAuthError,
@@ -40,36 +37,6 @@ async def _start_gigya(handlers: dict[str, callable]) -> tuple[web.AppRunner, st
     await site.start()
     port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
     return runner, f"http://127.0.0.1:{port}"
-
-
-def test_lan_session_opens_and_enables_tcp_keepalive_when_supported(monkeypatch) -> None:
-    async def _run() -> None:
-        async def handler(_request: web.Request) -> web.Response:
-            return web.Response(text="connected")
-
-        keepalive_values = []
-        open_socket = daedalus_api._lan_socket
-
-        def track_socket(address):
-            sock = open_socket(address)
-            keepalive_values.append(bool(sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)))
-            return sock
-
-        monkeypatch.setattr(daedalus_api, "_lan_socket", track_socket)
-        runner, base = await _start_gigya({"/loopback": handler})
-        api = DaedalusApi()
-        try:
-            async with api._get_lan_session().post(f"{base}/loopback") as response:
-                assert await response.text() == "connected"
-            if "socket_factory" in inspect.signature(aiohttp.TCPConnector).parameters:
-                assert keepalive_values == [True]
-            else:
-                assert keepalive_values == []
-        finally:
-            await api.close()
-            await runner.cleanup()
-
-    asyncio.run(_run())
 
 
 def test_login_roundtrip_returns_jwt() -> None:
