@@ -5,7 +5,7 @@ With read-only cloud telemetry enabled, Home Assistant can show how many times y
 ## Choose the drinks on your dashboard
 
 1. In **Settings → Devices & services**, open your De’Longhi My Coffee Lounge device. If needed, open the integration’s **Configure** dialog and enable **Read-only cloud telemetry**.
-2. On the device page, expand the disabled entities. Enable the recipe counters you want to track. A recipe gets a sensor after the machine first reports a valid count, including zero. The hot and cold counters are enabled by default when reported.
+2. A recipe gets a sensor after the machine first reports a valid count, including zero. The three verified PrimaDonna Aromatic counters and the hot and cold totals are enabled by default when first registered. On an existing installation, expand the disabled entities on the device page and enable the recipe counters you want to track.
 3. Edit your dashboard, add an **Entities** card and select your counters. To see how many coffees you prepare per day or week, choose an individual counter as the source of a [Utility Meter](https://www.home-assistant.io/integrations/utility_meter/).
 
 ![Home Assistant showing three recipe counters and both temperature totals with sample counts](images/daedalus-drink-statistics.png)

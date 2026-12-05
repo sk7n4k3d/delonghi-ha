@@ -20,6 +20,7 @@ from .entity import DaedalusCloudEntity, DaedalusEntity, telemetry_model_code
 _AROMATIC_MODEL_CODE = "ECAM63070"
 _HOT_CARAFE_RINSE_KEY = "hot_milk_carafe_rinse_in_progress"
 _HOT_CARAFE_STATUS_FIELDS = {*HOT_CARAFE_RINSE_EVIDENCE_FIELDS, "peripherals.HotJug"}
+_OPERATING_STATES = frozenset({"Idle", "Busy", "Standby", "Initialization"})
 
 
 async def async_setup_entry(
@@ -34,9 +35,10 @@ async def async_setup_entry(
     discovery = CloudEntityDiscovery(want_binary=True)
     added_filter_installation = False
     added_hot_carafe_rinse = False
+    added_idle = False
 
     def _add_cloud_binary_sensors() -> None:
-        nonlocal added_filter_installation, added_hot_carafe_rinse
+        nonlocal added_filter_installation, added_hot_carafe_rinse, added_idle
         cloud = (coordinator.data or {}).get("cloud")
         new: list[BinarySensorEntity] = [
             DaedalusCloudBinarySensor(coordinator, source, key, meta)
@@ -53,6 +55,9 @@ async def async_setup_entry(
         ):
             added_hot_carafe_rinse = True
             new.append(DaedalusHotCarafeRinseSensor(coordinator))
+        if not added_idle and "Status" in (cloud or {}).get("status_flat", {}):
+            added_idle = True
+            new.append(DaedalusIdleSensor(coordinator))
         if new:
             async_add_entities(new)
 
@@ -77,6 +82,26 @@ class DaedalusConnectedSensor(DaedalusEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         data = self.coordinator.data or {}
         return bool(data.get("connected"))
+
+
+class DaedalusIdleSensor(DaedalusEntity, BinarySensorEntity):
+    """Whether the last available operating state was Idle."""
+
+    _attr_translation_key = "idle"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: DaedalusCoordinator) -> None:
+        super().__init__(coordinator, key="idle")
+
+    @property
+    def is_on(self) -> bool | None:
+        cloud = (self.coordinator.data or {}).get("cloud") or {}
+        state = cloud.get("status_flat", {}).get("Status")
+        return state == "Idle" if state in _OPERATING_STATES else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.is_on is not None
 
 
 class DaedalusWaterFilterInstalledSensor(DaedalusEntity, BinarySensorEntity):
