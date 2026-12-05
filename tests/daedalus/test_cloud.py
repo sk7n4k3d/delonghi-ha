@@ -1388,6 +1388,37 @@ def test_time_buckets_share_the_totals_request_and_validate_independently(monkey
     asyncio.run(_run())
 
 
+def test_statistics_timestamp_uses_metadata_from_published_fields(monkeypatch):
+    fetch = AsyncMock(
+        return_value={
+            "BrewingStatisticsTotals": {
+                "timestamp": 1763443200,
+                "state": {"reported": {"Brew": 0, "InError": "invalid", "Recipes": [{"ID": 1, "Brew": 0}]}},
+                "metadata": {
+                    "reported": {
+                        "Brew": {"timestamp": 1763443000},
+                        "InError": {"timestamp": 1763443100},
+                        "Recipes": {"timestamp": 1763443050},
+                        "Clusters": {"timestamp": 1763443150},
+                    },
+                },
+            },
+        },
+    )
+    monkeypatch.setattr(ShadowClient, "fetch", fetch)
+    result = asyncio.run(fetch_brewing_statistics_snapshot(None, thing_name="thing1", jwt="jwt"))
+    assert result.reported_at == 1763443050
+    assert result.counters == {"brew_count": 0}
+    assert result.recipes == {1: 0}
+
+    fetch.return_value["BrewingStatisticsTotals"]["metadata"]["reported"] = {
+        "Brew": {"timestamp": True},
+        "Recipes": {"timestamp": float("inf")},
+    }
+    result = asyncio.run(fetch_brewing_statistics_snapshot(None, thing_name="thing1", jwt="jwt"))
+    assert result.reported_at is None
+
+
 @pytest.mark.parametrize(
     ("recipes", "clusters", "expected_recipes", "expected_clusters"),
     [

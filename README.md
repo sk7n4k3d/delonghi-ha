@@ -28,6 +28,7 @@ Home Assistant custom integration for Wi-Fi-enabled De'Longhi coffee machines, i
 > credits: @mimasek71 (issue #18). Example Lovelace card:
 > [`docs/daedalus-cloud-card.yaml`](docs/daedalus-cloud-card.yaml).
 > [See current alerts and care reminders](docs/daedalus-attention.md) on one dashboard card.
+> [See status, accessories, care and brew counts together](docs/daedalus-device-dashboard.md).
 > [Set up My Coffee Lounge and upgrade an existing LAN connection](docs/daedalus-setup.md).
 > [Show daily and weekly preparation counts](docs/daedalus-preparation-dashboard.md)
 > on a Home Assistant dashboard if your machine reports lifetime brewing statistics.

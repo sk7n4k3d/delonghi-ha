@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
@@ -12,7 +13,14 @@ from homeassistant.helpers import entity_registry
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .cloud_keys import KIND_CAPABILITY, CloudEntityDiscovery, CloudKey, cloud_key_display, lookup_cloud_key
+from .cloud_keys import (
+    KIND_CAPABILITY,
+    CloudEntityDiscovery,
+    CloudKey,
+    cloud_key_display,
+    coerce_bool,
+    lookup_cloud_key,
+)
 from .const import (
     AUTO_OFF_DELAY,
     BREWING_CLUSTER_KEYS,
@@ -27,6 +35,14 @@ from .coordinator import DaedalusCoordinator
 from .entity import DaedalusCloudEntity, DaedalusEntity, telemetry_model_code
 
 _MAX_RECIPE_SENSORS = 256
+_TIMESTAMP_KEYS = ("last_report", "statistics_updated", "status_read_at", "statistics_read_at")
+_ACCESSORY_FIELDS = {
+    "water_spout": ("accessories.Water", "peripherals.WaterSpout"),
+    "hot_carafe": ("accessories.IDFHot", "peripherals.HotJug"),
+    "cold_carafe": ("accessories.IDFCold",),
+    "steam_wand": ("accessories.SteamWand",),
+    "none": ("accessories.None",),
+}
 _ELETTA_ULTRA_MODELS = frozenset({"ECAM47070", "ECAM47075", "ECAM47075TXB"})
 # Verified on an Eletta Ultra ECAM470.75.TXB by the reporter of issue #8.
 # Recipe 3 verified on an Eletta Ultra ECAM47070 by the reporter of #86: one Filter
@@ -126,6 +142,15 @@ async def async_setup_entry(
                 if key in values and key not in added_settings_and_counters:
                     added_settings_and_counters.add(key)
                     new.append(sensor_cls(coordinator, key=key))
+        for key in _TIMESTAMP_KEYS:
+            if key in (cloud or {}) and key not in added_settings_and_counters:
+                added_settings_and_counters.add(key)
+                new.append(DaedalusReportTimeSensor(coordinator, key=key))
+        if "attached_accessory" not in added_settings_and_counters:
+            accessory = DaedalusAccessorySensor(coordinator)
+            if accessory.native_value is not None:
+                added_settings_and_counters.add("attached_accessory")
+                new.append(accessory)
         recipes = (cloud or {}).get(DaedalusRecipeBrewCountSensor.cloud_key, {})
         for recipe_id in sorted(recipes.keys() - added_recipes):
             unique_id = f"{coordinator.serial_number}_{_recipe_entity_key(recipe_id)}"
@@ -251,8 +276,10 @@ class DaedalusRecipeBrewCountSensor(_DaedalusCloudCounterSensor):
         self._value_key = recipe_id
         self._attr_extra_state_attributes = {"recipe_id": recipe_id}
 
-        recipe_names = _RECIPE_NAMES_BY_MODEL.get(telemetry_model_code(coordinator) or "", {})
+        model = telemetry_model_code(coordinator)
+        recipe_names = _RECIPE_NAMES_BY_MODEL.get(model or "", {})
         name_key = recipe_names.get(recipe_id)
+        self._attr_entity_registry_enabled_default = model == "ECAM63070" and name_key is not None
         self._attr_translation_key = name_key or "recipe_brew_count"
         if name_key is None:
             self._attr_translation_placeholders = {"recipe_id": str(recipe_id)}
@@ -283,6 +310,52 @@ class DaedalusAutoOffDelaySensor(_DaedalusCloudNumberSensor):
     cloud_key = "machine_settings"
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+
+
+class DaedalusReportTimeSensor(_DaedalusSensorBase):
+    """A shadow report timestamp or the time Home Assistant read the shadow."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: DaedalusCoordinator, *, key: str) -> None:
+        super().__init__(coordinator, key=key)
+        self._attr_entity_registry_enabled_default = key in ("last_report", "statistics_updated")
+
+    @property
+    def native_value(self) -> datetime | None:
+        cloud = (self.coordinator.data or {}).get("cloud") or {}
+        stamp = cloud.get(self._attr_translation_key)
+        return datetime.fromtimestamp(stamp, UTC) if stamp is not None else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+
+class DaedalusAccessorySensor(_DaedalusSensorBase):
+    """Summarize the explicitly reported accessory in one row."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(_ACCESSORY_FIELDS)
+
+    def __init__(self, coordinator: DaedalusCoordinator) -> None:
+        super().__init__(coordinator, key="attached_accessory")
+
+    @property
+    def native_value(self) -> str | None:
+        cloud = (self.coordinator.data or {}).get("cloud") or {}
+        status = cloud.get("status_flat", {})
+        attached = [
+            option
+            for option, fields in _ACCESSORY_FIELDS.items()
+            if any(coerce_bool(status.get(field)) is True for field in fields)
+        ]
+        return attached[0] if len(attached) == 1 else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
 
 
 class DaedalusVisibleDrinksSensor(_DaedalusSensorBase):

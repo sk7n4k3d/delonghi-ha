@@ -109,6 +109,7 @@ class BrewingStatistics:
     time_of_day: dict[str, int] = field(default_factory=dict)
     recipes: dict[int, int] = field(default_factory=dict)
     clusters: dict[str, int] = field(default_factory=dict)
+    reported_at: int | float | None = None
 
 
 # --------------------------------------------------------------------- REST --
@@ -986,7 +987,8 @@ async def fetch_brewing_statistics_snapshot(
     """Read the brewing counters and time buckets in one read-only shadow request."""
     client = ShadowClient(session, thing_name=thing_name, jwt=jwt)
     documents = await client.fetch(shadows=(_BREWING_STATISTICS_SHADOW,), timeout=5)
-    state = documents[_BREWING_STATISTICS_SHADOW].get("state")
+    document = documents[_BREWING_STATISTICS_SHADOW]
+    state = document.get("state")
     reported = state.get("reported") if isinstance(state, dict) else None
     if not isinstance(reported, dict):
         return BrewingStatistics()
@@ -999,7 +1001,17 @@ async def fetch_brewing_statistics_snapshot(
         if type(key) is int and 0 <= key <= _MAX_RECIPE_ID
     }
     clusters = _nonnegative_integers(_brewing_rows(reported.get("Clusters"), "Name"), BREWING_CLUSTER_KEYS)
-    return BrewingStatistics(counters, buckets, recipes, clusters)
+    fields = [key for key, counter in BREWING_STATISTICS_KEYS.items() if counter in counters]
+    fields.extend(f"TimeOfDay.{key}" for key in buckets)
+    if recipes:
+        fields.append("Recipes")
+    if clusters:
+        fields.append("Clusters")
+    reported_at = max(
+        (stamp for field in fields if (stamp := reported_field_timestamp(document, field)) is not None),
+        default=None,
+    )
+    return BrewingStatistics(counters, buckets, recipes, clusters, reported_at)
 
 
 def _brewing_rows(rows: Any, field: str) -> dict[int | str, int]:
@@ -1108,7 +1120,8 @@ def reported_field_timestamp(document: Any, field: str) -> int | float | None:
         if not isinstance(document, dict):
             return None
         document = document.get(key)
-    return document if type(document) in (int, float) else None
+    # Bound the value to the range of a UTC datetime and reject bool/NaN.
+    return document if type(document) in (int, float) and 0 < document <= 253402300799 else None
 
 
 def reported_timestamp_is_recent(timestamp: int | float | None) -> bool:

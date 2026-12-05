@@ -1,0 +1,208 @@
+# Replace the example entity IDs in both places on each row.
+type: vertical-stack
+cards:
+  - type: entities
+    title: Machine status
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - entity: binary_sensor.example_connected
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_operating_state
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_operating_state
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.example_idle
+            state_not: [unknown, unavailable]
+        row:
+          entity: binary_sensor.example_idle
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_attached_accessory
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_attached_accessory
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_step_description
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_step_description
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_last_report
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_last_report
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_last_status_read
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_last_status_read
+  - type: entities
+    title: Alarms and care
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.example_water_tank_missing
+            state_not: [unknown, unavailable]
+        row:
+          entity: binary_sensor.example_water_tank_missing
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.example_water_tank_level
+            state_not: [unknown, unavailable]
+        row:
+          entity: binary_sensor.example_water_tank_level
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.example_drip_tray_present
+            state_not: [unknown, unavailable]
+        row:
+          entity: binary_sensor.example_drip_tray_present
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.example_no_coffee_beans
+            state_not: [unknown, unavailable]
+        row:
+          entity: binary_sensor.example_no_coffee_beans
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.example_grounds_container_full
+            state_not: [unknown, unavailable]
+        row:
+          entity: binary_sensor.example_grounds_container_full
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.example_descaling_required
+            state_not: [unknown, unavailable]
+        row:
+          entity: binary_sensor.example_descaling_required
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.example_replace_water_filter
+            state_not: [unknown, unavailable]
+        row:
+          entity: binary_sensor.example_replace_water_filter
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.example_brew_unit_cleaning_required
+            state_not: [unknown, unavailable]
+        row:
+          entity: binary_sensor.example_brew_unit_cleaning_required
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_grounds_container_fill
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_grounds_container_fill
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_descale_progress
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_descale_progress
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_water_filter_usage
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_water_filter_usage
+  - type: entities
+    title: Brew statistics
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_brew_count
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_brew_count
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_stopped_brew_count
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_stopped_brew_count
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_brewing_error_count
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_brewing_error_count
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_hot_brew_count
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_hot_brew_count
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_cold_brew_count
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_cold_brew_count
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_recipe_1_brew_count
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_recipe_1_brew_count
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_recipe_8_brew_count
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_recipe_8_brew_count
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_recipe_15_brew_count
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_recipe_15_brew_count
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_statistics_updated
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_statistics_updated
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.example_last_statistics_read
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_last_statistics_read

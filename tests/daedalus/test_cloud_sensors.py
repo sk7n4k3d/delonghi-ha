@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -1032,12 +1033,60 @@ def test_aromatic_label_keeps_earlier_recipe_registry_identity(monkeypatch):
     assert named._attr_translation_key == "recipe_cappuccino_mix_brew_count"
     assert named._attr_unique_id == record.unique_id
     assert named.suggested_object_id == generic.suggested_object_id
+    assert named._attr_entity_registry_enabled_default is True
+    assert generic._attr_entity_registry_enabled_default is False
     assert named._attr_state_class == generic._attr_state_class == SensorStateClass.TOTAL_INCREASING
     assert named.native_value == 13
 
     coord.update(_cloud(recipe_brew_counts={1: 8, 15: 14}))
     assert [entity for entity in added if isinstance(entity, sp.DaedalusRecipeBrewCountSensor)] == [named]
     assert named.native_value == 14
+
+
+def test_report_times_accessory_and_idle_discover_late_and_become_unavailable():
+    coord = _FakeCoordinator({})
+    sensors, binary = [], []
+    asyncio.run(sp.async_setup_entry(_hass(coord), _entry(), sensors.extend))
+    asyncio.run(bs.async_setup_entry(_hass(coord), _entry(), binary.extend))
+
+    snapshot = _cloud(
+        status_flat={"Status": "Idle", "accessories.IDFHot": True, "peripherals.HotJug": True},
+        last_report=1763443000,
+        status_read_at=1763443100,
+        statistics_updated=1763443010,
+        statistics_read_at=1763443130,
+    )
+    coord.update(snapshot)
+    times = {
+        entity._attr_translation_key: entity for entity in sensors if isinstance(entity, sp.DaedalusReportTimeSensor)
+    }
+    assert len(times) == 4
+    assert times["last_report"].native_value == datetime.fromtimestamp(1763443000, UTC)
+    assert times["status_read_at"].native_value > times["last_report"].native_value
+    assert times["statistics_read_at"].native_value > times["statistics_updated"].native_value
+    assert times["last_report"]._attr_entity_registry_enabled_default is True
+    assert times["status_read_at"]._attr_entity_registry_enabled_default is False
+    (accessory,) = [entity for entity in sensors if isinstance(entity, sp.DaedalusAccessorySensor)]
+    (idle,) = [entity for entity in binary if isinstance(entity, bs.DaedalusIdleSensor)]
+    assert accessory.native_value == "hot_carafe"
+    assert idle.is_on is True
+
+    coord.update(_cloud(status_flat={"Status": "Standby", "accessories.None": True, "accessories.Water": True}))
+    assert not accessory.available
+    assert idle.is_on is False
+    assert not times["last_report"].available
+    coord.update(_cloud(status_flat={"Status": 7, "accessories.None": True}))
+    assert accessory.native_value == "none"
+    assert not idle.available
+    coord.update({})
+    assert not accessory.available
+    assert not idle.available
+    assert all(not entity.available for entity in times.values())
+
+    coord.update(snapshot)
+    assert sum(isinstance(entity, sp.DaedalusReportTimeSensor) for entity in sensors) == 4
+    assert sum(isinstance(entity, sp.DaedalusAccessorySensor) for entity in sensors) == 1
+    assert sum(isinstance(entity, bs.DaedalusIdleSensor) for entity in binary) == 1
 
 
 @pytest.mark.parametrize(
