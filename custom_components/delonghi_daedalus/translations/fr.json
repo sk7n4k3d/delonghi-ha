@@ -85,6 +85,12 @@
       "cloud_dispensing_error": {
         "name": "Erreur de distribution"
       },
+      "beep_enabled": {
+        "name": "Signal sonore activé"
+      },
+      "energy_saving_enabled": {
+        "name": "Économie d’énergie activée"
+      },
       "cloud_broken_grinder": {
         "name": "Broyeur cassé"
       },
@@ -218,6 +224,15 @@
       },
       "descale_count": {
         "name": "Nombre de détartrages"
+      },
+      "coffee_temperature_code": {
+        "name": "Code de température du café"
+      },
+      "grounds_count_raw": {
+        "name": "Compteur de marc (brut)"
+      },
+      "water_total_raw": {
+        "name": "Total d’eau (brut)"
       },
       "water_filter_registration_count": {
         "name": "Nombre d’enregistrements de filtres à eau"

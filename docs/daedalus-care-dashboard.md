@@ -18,6 +18,20 @@ The configured auto-off delay is a fixed setting. The filter installation indica
 a filter. Water filter usage is unavailable when the machine explicitly reports that no filter is
 installed. Models that omit the installation setting may still report filter usage.
 
+## Reported configuration and raw counts
+
+The device page also shows the following diagnostics when the machine provides a valid reading.
+
+| Entity | Source in the reported `MachineSettings` shadow |
+| --- | --- |
+| Beep enabled | `Editable.UserConf.SoundEnable` |
+| Energy saving enabled | `Editable.UserConf.EnergySavingMode` |
+| Coffee temperature code | `Editable.CoffeeTemp` |
+| Grounds count (raw) | `NotEditable.CoffeeGroundsCnt` |
+| Water total (raw) | `NotEditable.WaterTotQty` |
+
+These are read-only diagnostics. The three numeric readings use the values reported by the appliance. Water volume, temperature labels and count reset behavior require separate model-specific validation. On the ECAM47080, the appliance returned `NOT IMPLEMENTED` for settings commands. The shadow write went unacknowledged. [ECAM47080 settings evidence](https://github.com/eisi484/ha-delonghi-coffee-lounge/blob/9fa4f22/docs/PROTOCOL_NOTES.md#4-aws-iot-core-policy--why-machinesettings-shadow-writes-fail)
+
 ## Add the dashboard card
 
 1. Enable cloud telemetry and open your coffee machine under **Settings → Devices & services → Devices**.

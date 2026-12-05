@@ -104,6 +104,11 @@ MAINTENANCE_PERCENTAGE_KEYS: Final = {
 AUTO_OFF_DELAY: Final = "auto_off_delay"
 WATER_FILTER_INSTALLED: Final = "water_filter_installed"
 
+# Reported settings and raw machine statistics use the same read-only shadow.
+MACHINE_SETTING_CODES: Final = {"CoffeeTemp": "coffee_temperature_code"}
+MACHINE_USER_FLAGS: Final = {"SoundEnable": "beep_enabled", "EnergySavingMode": "energy_saving_enabled"}
+RAW_MACHINE_COUNTS: Final = {"CoffeeGroundsCnt": "grounds_count_raw", "WaterTotQty": "water_total_raw"}
+
 
 # Statistics use a separate MQTT session so shadow authorization or timeouts
 # cannot interfere with MachineStatus and MachineCapabilities.

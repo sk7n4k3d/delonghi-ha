@@ -54,8 +54,11 @@ from .const import (
     BREWING_STATISTICS_KEYS,
     BREWING_TIME_OF_DAY_KEYS,
     CLOUD_POLL_SECONDS,
+    MACHINE_SETTING_CODES,
+    MACHINE_USER_FLAGS,
     MAINTENANCE_COUNTER_KEYS,
     MAINTENANCE_PERCENTAGE_KEYS,
+    RAW_MACHINE_COUNTS,
     WATER_FILTER_INSTALLED,
 )
 from .lan_protocol import LanProtocolError, validate_lan_host
@@ -1089,13 +1092,18 @@ async def fetch_machine_settings(
     counters = _nonnegative_integers(read_only, MAINTENANCE_COUNTER_KEYS)
     percentages = _nonnegative_integers(read_only, MAINTENANCE_PERCENTAGE_KEYS)
     settings: dict[str, int | bool] = {key: value for key, value in percentages.items() if value <= 100}
+    settings.update(_nonnegative_integers(read_only, RAW_MACHINE_COUNTS))
     editable = reported.get("Editable")
     if isinstance(editable, dict):
-        settings.update(_nonnegative_integers(editable, {"AutoTurnOffTimeInMin": AUTO_OFF_DELAY}))
+        settings.update(
+            _nonnegative_integers(editable, {"AutoTurnOffTimeInMin": AUTO_OFF_DELAY, **MACHINE_SETTING_CODES})
+        )
         user_config = editable.get("UserConf")
-        if isinstance(user_config, dict) and type(installed := user_config.get("FilterInstall")) is bool:
-            settings[WATER_FILTER_INSTALLED] = installed
-            if not installed:
+        if isinstance(user_config, dict):
+            for field, key in {"FilterInstall": WATER_FILTER_INSTALLED, **MACHINE_USER_FLAGS}.items():
+                if type(value := user_config.get(field)) is bool:
+                    settings[key] = value
+            if settings.get(WATER_FILTER_INSTALLED) is False:
                 settings.pop(MAINTENANCE_PERCENTAGE_KEYS["FilterUsagePerc"], None)
     return MachineSettingsTelemetry(counters, settings)
 
