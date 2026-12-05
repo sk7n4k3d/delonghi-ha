@@ -452,11 +452,26 @@
     "select": {
       "favorite_drink": {
         "name": "Favorite drink"
+      },
+      "brew_recipe": {
+        "name": "Recipe",
+        "state": {
+          "espresso": "Espresso"
+        }
+      },
+      "brew_profile": {
+        "name": "Profile",
+        "state": {
+          "profile_1": "Profile 1"
+        }
       }
     },
     "button": {
       "warm_up": {
         "name": "Warm up"
+      },
+      "brew": {
+        "name": "Brew"
       }
     }
   },
@@ -464,7 +479,9 @@
     "error": {
       "lan_verification_required": "Verify the machine certificate in Reconfigure before disabling cloud telemetry.",
       "invalid_drink_favorites": "Enter up to 50 unique drink names, each on a single line of at most 255 characters.",
-      "warmup_storage_error": "Could not save the warm-up option. Check Home Assistant storage and try again."
+      "warmup_storage_error": "Could not save the warm-up option. Check Home Assistant storage and try again.",
+      "brew_pilot_connection_required": "The brew pilot requires cloud telemetry and a verified local connection.",
+      "brew_pilot_storage_error": "Could not save the pilot option. Check Home Assistant storage and try again."
     },
     "step": {
       "init": {
@@ -473,7 +490,8 @@
           "cloud_telemetry": "Read-only cloud telemetry: pull live state from the De'Longhi cloud every 2 minutes. Never sends commands. Changing this reloads the integration.",
           "drink_favorites": "Favorite drink names",
           "drink_visibility": "Show visible drinks count (requires cloud telemetry)",
-          "aromatic_warmup": "Enable Warm up for the EU PrimaDonna Aromatic ECAM630.70 with UI and mainboard 1.2.0 and Wi-Fi 2.5.3. Startup may dispense hot rinse water."
+          "aromatic_warmup": "Enable Warm up for the EU PrimaDonna Aromatic ECAM630.70 with UI and mainboard 1.2.0 and Wi-Fi 2.5.3. Startup may dispense hot rinse water.",
+          "brew_pilot": "Enable the attended ECAM47080 Espresso pilot. Brewing dispenses hot liquid."
         }
       }
     }

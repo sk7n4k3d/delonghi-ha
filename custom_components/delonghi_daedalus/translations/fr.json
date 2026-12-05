@@ -452,11 +452,26 @@
     "select": {
       "favorite_drink": {
         "name": "Boisson favorite"
+      },
+      "brew_recipe": {
+        "name": "Recette",
+        "state": {
+          "espresso": "Espresso"
+        }
+      },
+      "brew_profile": {
+        "name": "Profil",
+        "state": {
+          "profile_1": "Profil 1"
+        }
       }
     },
     "button": {
       "warm_up": {
         "name": "Préchauffer"
+      },
+      "brew": {
+        "name": "Préparer"
       }
     }
   },
@@ -464,7 +479,9 @@
     "error": {
       "lan_verification_required": "Vérifiez le certificat de la machine dans Reconfigurer avant de désactiver la télémétrie cloud.",
       "invalid_drink_favorites": "Saisissez jusqu’à 50 noms de boissons différents, chacun sur une seule ligne de 255 caractères maximum.",
-      "warmup_storage_error": "Impossible d’enregistrer l’option de préchauffage. Vérifiez le stockage de Home Assistant et réessayez."
+      "warmup_storage_error": "Impossible d’enregistrer l’option de préchauffage. Vérifiez le stockage de Home Assistant et réessayez.",
+      "brew_pilot_connection_required": "Le pilote exige la télémétrie cloud et une connexion locale vérifiée.",
+      "brew_pilot_storage_error": "Impossible d’enregistrer l’option du pilote. Vérifiez le stockage de Home Assistant, puis réessayez."
     },
     "step": {
       "init": {
@@ -473,7 +490,8 @@
           "cloud_telemetry": "Télémétrie cloud en lecture seule : récupère l'état live du cloud De'Longhi toutes les 2 minutes. N'envoie jamais de commande. Modifier cette option recharge l'intégration.",
           "drink_favorites": "Noms des boissons favorites",
           "drink_visibility": "Afficher le nombre de boissons visibles (nécessite la télémétrie cloud)",
-          "aromatic_warmup": "Activer le préchauffage pour la PrimaDonna Aromatic ECAM630.70 (UE) avec les micrologiciels de l’afficheur et de la carte mère 1.2.0 et du Wi-Fi 2.5.3. Au démarrage, la machine peut évacuer de l’eau chaude de rinçage."
+          "aromatic_warmup": "Activer le préchauffage pour la PrimaDonna Aromatic ECAM630.70 (UE) avec les micrologiciels de l’afficheur et de la carte mère 1.2.0 et du Wi-Fi 2.5.3. Au démarrage, la machine peut évacuer de l’eau chaude de rinçage.",
+          "brew_pilot": "Activer le pilote Espresso ECAM47080 en présence d’une personne. La préparation distribue un liquide chaud."
         }
       }
     }
