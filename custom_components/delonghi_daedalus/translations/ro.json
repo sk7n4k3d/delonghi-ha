@@ -85,6 +85,12 @@
       "cloud_dispensing_error": {
         "name": "Eroare la preparare"
       },
+      "beep_enabled": {
+        "name": "Semnal sonor activat"
+      },
+      "energy_saving_enabled": {
+        "name": "Economie de energie activată"
+      },
       "cloud_broken_grinder": {
         "name": "Râșniță defectă"
       },
@@ -215,6 +221,15 @@
       },
       "descale_count": {
         "name": "Număr de decalcifieri"
+      },
+      "coffee_temperature_code": {
+        "name": "Codul temperaturii cafelei"
+      },
+      "grounds_count_raw": {
+        "name": "Contor de zaț (brut)"
+      },
+      "water_total_raw": {
+        "name": "Total apă (brut)"
       },
       "water_filter_registration_count": {
         "name": "Număr de înregistrări ale filtrelor de apă"

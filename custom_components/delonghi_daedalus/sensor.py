@@ -20,8 +20,10 @@ from .const import (
     CONF_CLOUD_TELEMETRY,
     CONF_DRINK_VISIBILITY,
     DOMAIN,
+    MACHINE_SETTING_CODES,
     MAINTENANCE_COUNTER_KEYS,
     MAINTENANCE_PERCENTAGE_KEYS,
+    RAW_MACHINE_COUNTS,
 )
 from .coordinator import DaedalusCoordinator
 from .entity import DaedalusCloudEntity, DaedalusEntity, telemetry_model_code
@@ -120,6 +122,7 @@ async def async_setup_entry(
             (DaedalusMaintenanceCounterSensor, MAINTENANCE_COUNTER_KEYS.values()),
             (DaedalusMaintenanceProgressSensor, MAINTENANCE_PERCENTAGE_KEYS.values()),
             (DaedalusAutoOffDelaySensor, (AUTO_OFF_DELAY,)),
+            (DaedalusReportedMachineValueSensor, (*MACHINE_SETTING_CODES.values(), *RAW_MACHINE_COUNTS.values())),
         ):
             values = (cloud or {}).get(sensor_cls.cloud_key, {})
             for key in keys:
@@ -261,6 +264,13 @@ class DaedalusRecipeBrewCountSensor(_DaedalusCloudCounterSensor):
     def suggested_object_id(self) -> str:
         """Keep the initial entity ID independent of the recipe name."""
         return self._object_id
+
+
+class DaedalusReportedMachineValueSensor(_DaedalusCloudNumberSensor):
+    """A machine-reported code or raw count without a unit conversion."""
+
+    cloud_key = "machine_settings"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
 
 class DaedalusMaintenanceCounterSensor(_DaedalusCloudCounterSensor):

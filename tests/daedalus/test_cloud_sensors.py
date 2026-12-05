@@ -438,6 +438,40 @@ def test_machine_settings_discovery_availability_and_metadata() -> None:
     assert all(not entity.available for entity in measurements.values())
 
 
+def test_reported_settings_and_raw_counts_are_available_only_when_reported():
+    coord = _FakeCoordinator(_CLOUD)
+    added: list = []
+    hass = _hass(coord)
+    asyncio.run(sp.async_setup_entry(hass, _entry(), added.extend))
+    asyncio.run(bs.async_setup_entry(hass, _entry(), added.extend))
+    types = (sp.DaedalusReportedMachineValueSensor, bs.DaedalusReportedUserSettingSensor)
+    assert not any(isinstance(entity, types) for entity in added)
+
+    settings = {
+        "coffee_temperature_code": 0,
+        "grounds_count_raw": 0,
+        "water_total_raw": 42000,
+        "beep_enabled": False,
+        "energy_saving_enabled": True,
+    }
+    for _ in range(2):
+        coord.update(_cloud(machine_settings=settings))
+    reported = [entity for entity in added if isinstance(entity, types)]
+    assert len(reported) == len(settings)
+    for entity in reported:
+        assert entity.available
+        assert entity._attr_entity_category == EntityCategory.DIAGNOSTIC
+        if isinstance(entity, sp.DaedalusReportedMachineValueSensor):
+            assert getattr(entity, "_attr_native_unit_of_measurement", None) is None
+            assert getattr(entity, "_attr_state_class", None) is None
+            assert entity.native_value == settings[entity._attr_translation_key]
+        else:
+            assert entity.is_on is settings[entity._attr_translation_key]
+
+    coord.update(_CLOUD)
+    assert all(not entity.available for entity in reported)
+
+
 def test_brewing_counters_discovered_when_optional_statistics_arrive() -> None:
     coord = _FakeCoordinator(_CLOUD)
     added: list = []

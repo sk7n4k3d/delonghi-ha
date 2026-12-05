@@ -13,7 +13,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .cloud import reported_timestamp_is_recent
 from .cloud_keys import KIND_ALARM, CloudEntityDiscovery, CloudKey, coerce_bool
-from .const import CONF_CLOUD_TELEMETRY, DOMAIN, HOT_CARAFE_RINSE_EVIDENCE_FIELDS, WATER_FILTER_INSTALLED
+from .const import (
+    CONF_CLOUD_TELEMETRY,
+    DOMAIN,
+    HOT_CARAFE_RINSE_EVIDENCE_FIELDS,
+    MACHINE_USER_FLAGS,
+    WATER_FILTER_INSTALLED,
+)
 from .coordinator import DaedalusCoordinator
 from .entity import DaedalusCloudEntity, DaedalusEntity, telemetry_model_code
 
@@ -31,6 +37,7 @@ async def async_setup_entry(
     async_add_entities([DaedalusConnectedSensor(coordinator)])
     if not entry.data.get(CONF_CLOUD_TELEMETRY):
         return
+    added_user_flags: set[str] = set()
     discovery = CloudEntityDiscovery(want_binary=True)
     added_filter_installation = False
     added_hot_carafe_rinse = False
@@ -43,9 +50,14 @@ async def async_setup_entry(
             for source, key, meta in discovery.discover(cloud)
             if meta is not None
         ]
-        if not added_filter_installation and WATER_FILTER_INSTALLED in (cloud or {}).get("machine_settings", {}):
+        settings = (cloud or {}).get("machine_settings", {})
+        if not added_filter_installation and WATER_FILTER_INSTALLED in settings:
             added_filter_installation = True
             new.append(DaedalusWaterFilterInstalledSensor(coordinator))
+        for key in MACHINE_USER_FLAGS.values():
+            if key in settings and key not in added_user_flags:
+                added_user_flags.add(key)
+                new.append(DaedalusReportedUserSettingSensor(coordinator, key=key))
         if (
             not added_hot_carafe_rinse
             and _HOT_CARAFE_STATUS_FIELDS.issubset((cloud or {}).get("status_flat", {}))
@@ -190,3 +202,22 @@ class DaedalusCloudBinarySensor(DaedalusCloudEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         return coerce_bool(self._cloud_value)
+
+
+class DaedalusReportedUserSettingSensor(DaedalusEntity, BinarySensorEntity):
+    """A user setting reported in the machine's configuration."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: DaedalusCoordinator, *, key: str) -> None:
+        super().__init__(coordinator, key=key)
+        self._attr_translation_key = key
+
+    @property
+    def is_on(self) -> bool | None:
+        cloud = (self.coordinator.data or {}).get("cloud") or {}
+        return cloud.get("machine_settings", {}).get(self._attr_translation_key)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.is_on is not None

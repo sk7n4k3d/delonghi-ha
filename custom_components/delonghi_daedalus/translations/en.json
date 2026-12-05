@@ -85,6 +85,12 @@
       "cloud_dispensing_error": {
         "name": "Dispensing error"
       },
+      "beep_enabled": {
+        "name": "Beep enabled"
+      },
+      "energy_saving_enabled": {
+        "name": "Energy saving enabled"
+      },
       "cloud_broken_grinder": {
         "name": "Broken grinder"
       },
@@ -215,6 +221,15 @@
       },
       "descale_count": {
         "name": "Descale count"
+      },
+      "coffee_temperature_code": {
+        "name": "Coffee temperature code"
+      },
+      "grounds_count_raw": {
+        "name": "Grounds count (raw)"
+      },
+      "water_total_raw": {
+        "name": "Water total (raw)"
       },
       "water_filter_registration_count": {
         "name": "Water filter registration count"

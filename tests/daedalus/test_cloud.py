@@ -827,6 +827,28 @@ def test_shadow_client_keeps_partial_result_when_one_shadow_is_silent() -> None:
             {},
             {"water_filter_usage": 42},
         ),
+        (
+            {
+                "NotEditable": {"CoffeeGroundsCnt": 0, "WaterTotQty": 42000},
+                "Editable": {"CoffeeTemp": 0, "UserConf": {"SoundEnable": False, "EnergySavingMode": True}},
+            },
+            {},
+            {
+                "coffee_temperature_code": 0,
+                "grounds_count_raw": 0,
+                "water_total_raw": 42000,
+                "beep_enabled": False,
+                "energy_saving_enabled": True,
+            },
+        ),
+        (
+            {
+                "NotEditable": {"CoffeeGroundsCnt": -1, "WaterTotQty": True},
+                "Editable": {"CoffeeTemp": 1.5, "UserConf": {"SoundEnable": "false", "EnergySavingMode": 1}},
+            },
+            {},
+            {},
+        ),
         ({"Editable": ["AutoTurnOffTimeInMin", 30], "FilterInstall": True}, {}, {}),
         (None, {}, {}),
     ],
