@@ -4,7 +4,7 @@ import asyncio
 import json
 import time
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import aiohttp
 import pytest
@@ -73,6 +73,8 @@ def _pilot():
     coordinator = SimpleNamespace(
         entry=entry,
         serial_number="TEST",
+        machine_name="fixture-machine",
+        http_session=object(),
         lan_connection=lan,
         device=SimpleNamespace(info=lambda: {}),
         data={
@@ -158,6 +160,88 @@ def test_brew_disabled_for_wrong_model_or_disconnected_lan(monkeypatch):
         with pytest.raises(HomeAssistantError, match="unavailable"):
             await entity.async_press()
         read.assert_not_awaited()
+
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize(
+    ("owner", "status_override", "error"),
+    [
+        ({}, {}, None),
+        ({"machineModel": "ECAM63070"}, {}, "owner account"),
+        ({"machineName": "other-machine"}, {}, "owner account"),
+        ({"status": "OFFLINE"}, {}, "owner account"),
+        ({}, {"Status": "Busy"}, "recent Idle report"),
+    ],
+)
+def test_preflight_checks_current_owner_model_and_report(monkeypatch, owner, status_override, error):
+    async def verify():
+        _, coordinator, stamp = _pilot()
+        directory = AsyncMock(return_value={"machineModel": "ECAM47080", "machineName": "fixture-machine", **owner})
+        fetch = AsyncMock(
+            return_value={
+                "MachineStatus": {
+                    "state": {
+                        "reported": {
+                            "Status": "Idle",
+                            "CurrMode": 7,
+                            "accessories": {"None": True},
+                            "peripherals": {"TankPresence": True, "DripPresence": True},
+                            "alarms": dict.fromkeys(
+                                ("TankLevel", "TankPresence", "NoCoffee", "Waste", "General"), False
+                            ),
+                            **status_override,
+                        }
+                    },
+                    "metadata": {"reported": {"Status": {"timestamp": stamp}}},
+                },
+                "MachineCapabilities": {"state": {"reported": _CAPABILITIES}},
+            }
+        )
+        client = Mock(return_value=SimpleNamespace(fetch=fetch))
+        monkeypatch.setattr(brew_pilot, "fetch_owned_device", directory)
+        monkeypatch.setattr(brew_pilot, "ShadowClient", client)
+
+        if error is None:
+            assert await brew_pilot.async_read_espresso_ready(coordinator) == (_STATUS, stamp)
+        else:
+            with pytest.raises(HomeAssistantError, match=error):
+                await brew_pilot.async_read_espresso_ready(coordinator)
+        directory.assert_awaited_once_with(coordinator.http_session, serial="TEST", jwt="fixture")
+        if error == "owner account":
+            client.assert_not_called()
+        else:
+            client.assert_called_once_with(coordinator.http_session, thing_name="fixture-machine", jwt="fixture")
+            fetch.assert_awaited_once()
+
+    asyncio.run(verify())
+
+
+def test_concurrent_presses_and_lan_change_during_preflight_cannot_send(monkeypatch):
+    async def verify():
+        entity, coordinator, stamp = _pilot()
+        sender = coordinator.lan_connection.request_reply
+        read_started, read_complete = asyncio.Event(), asyncio.Event()
+
+        async def read(_coordinator):
+            read_started.set()
+            await read_complete.wait()
+            return _STATUS, stamp
+
+        save_pending = AsyncMock()
+        monkeypatch.setattr(button, "async_read_espresso_ready", read)
+        monkeypatch.setattr(button, "save_pending", save_pending)
+
+        first_press = asyncio.create_task(entity.async_press())
+        await asyncio.wait_for(read_started.wait(), timeout=1)
+        with pytest.raises(HomeAssistantError, match="unavailable"):
+            await entity.async_press()
+        coordinator.lan_connection = None
+        read_complete.set()
+        with pytest.raises(HomeAssistantError, match="No brew request was sent"):
+            await first_press
+        sender.assert_not_awaited()
+        assert [call.args[2] for call in save_pending.await_args_list] == [True, False]
 
     asyncio.run(verify())
 
