@@ -427,11 +427,26 @@
     "select": {
       "favorite_drink": {
         "name": "Băutură preferată"
+      },
+      "brew_recipe": {
+        "name": "Rețetă",
+        "state": {
+          "espresso": "Espresso"
+        }
+      },
+      "brew_profile": {
+        "name": "Profil",
+        "state": {
+          "profile_1": "Profilul 1"
+        }
       }
     },
     "button": {
       "warm_up": {
         "name": "Preîncălzire"
+      },
+      "brew": {
+        "name": "Prepară"
       }
     }
   },
@@ -443,14 +458,17 @@
           "cloud_telemetry": "Citește din cloud starea aparatului la fiecare două minute. Modificarea opțiunii reîncarcă integrarea.",
           "drink_favorites": "Numele băuturilor preferate",
           "drink_visibility": "Afișează numărul de băuturi vizibile (necesită telemetrie din cloud)",
-          "aromatic_warmup": "Permite preîncălzirea pentru PrimaDonna Aromatic ECAM630.70 (UE) cu firmware 1.2.0 pentru interfață și placa de bază și 2.5.3 pentru Wi-Fi. La pornire, aparatul poate evacua apă fierbinte de clătire."
+          "aromatic_warmup": "Permite preîncălzirea pentru PrimaDonna Aromatic ECAM630.70 (UE) cu firmware 1.2.0 pentru interfață și placa de bază și 2.5.3 pentru Wi-Fi. La pornire, aparatul poate evacua apă fierbinte de clătire.",
+          "brew_pilot": "Activează pilotul Espresso pentru ECAM47080 cu o persoană prezentă. Prepararea distribuie lichid fierbinte."
         }
       }
     },
     "error": {
       "lan_verification_required": "Verifică certificatul aparatului din meniul Reconfigurare înainte să dezactivezi telemetria cloud.",
       "invalid_drink_favorites": "Introdu cel mult 50 de nume distincte, fiecare pe un singur rând de maximum 255 de caractere.",
-      "warmup_storage_error": "Opțiunea de preîncălzire nu a putut fi salvată. Verifică spațiul de stocare din Home Assistant și încearcă din nou."
+      "warmup_storage_error": "Opțiunea de preîncălzire nu a putut fi salvată. Verifică spațiul de stocare din Home Assistant și încearcă din nou.",
+      "brew_pilot_connection_required": "Pilotul necesită telemetrie cloud și o conexiune locală verificată.",
+      "brew_pilot_storage_error": "Opțiunea pilotului nu a putut fi salvată. Verifică stocarea Home Assistant și încearcă din nou."
     }
   },
   "exceptions": {

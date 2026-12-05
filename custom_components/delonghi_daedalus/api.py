@@ -493,6 +493,7 @@ class DaedalusLanConnection:
     ) -> None:
         self._ws = ws
         self.connection_id = connection_id
+        self._reply_waiters: dict[str, tuple[str, asyncio.Future[dict[str, Any]]]] = {}
         # Which Message spelling the machine actually accepted ("AUTH" or
         # "auth", #18) — the coordinator persists it to skip the retry on
         # the next reconnect.
@@ -510,6 +511,7 @@ class DaedalusLanConnection:
         *,
         message: str,
         params: dict[str, Any] | None = None,
+        request_id: str | None = None,
     ) -> str:
         """Send a command and return its generated RequestId.
 
@@ -523,7 +525,7 @@ class DaedalusLanConnection:
         distinguish wire-format violations (``DaedalusError`` — caller
         bug) from transport failures (``DaedalusConnectionError``).
         """
-        request_id = generate_request_id()
+        request_id = request_id or generate_request_id()
         try:
             frame = build_command_frame(
                 message=message,
@@ -538,6 +540,21 @@ class DaedalusLanConnection:
         except aiohttp.ClientError as exc:
             raise DaedalusConnectionError(f"LAN send failed: {exc}") from exc
         return request_id
+
+    async def request_reply(
+        self, *, request_id: str, message: str, reply_message: str, params: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Send once and let the existing LAN listener deliver the matching reply."""
+        if request_id in self._reply_waiters:
+            raise DaedalusError("LAN request ID is already in use")
+        reply = asyncio.get_running_loop().create_future()
+        self._reply_waiters[request_id] = (reply_message, reply)
+        try:
+            async with asyncio.timeout(10):
+                await self.send_command(message=message, params=params, request_id=request_id)
+                return await reply
+        finally:
+            self._reply_waiters.pop(request_id)
 
     async def receive(self, *, timeout: float | None = 10.0) -> dict[str, Any]:
         """Read the next JSON frame from the machine."""
@@ -554,7 +571,13 @@ class DaedalusLanConnection:
             raise DaedalusConnectionError("LAN WS closed by machine")
         if raw.type not in (aiohttp.WSMsgType.TEXT, aiohttp.WSMsgType.BINARY):
             raise DaedalusConnectionError(f"unexpected WS frame type {raw.type!r}")
-        return parse_message(raw.data)
+        payload = parse_message(raw.data)
+        request_id = payload.get("RequestId")
+        if isinstance(request_id, str) and (waiter := self._reply_waiters.get(request_id)) is not None:
+            expected_message, reply = waiter
+            if not reply.done() and payload.get("Message") == expected_message:
+                reply.set_result(payload)
+        return payload
 
 
 # Cached process-wide: the context is immutable and safe to share across

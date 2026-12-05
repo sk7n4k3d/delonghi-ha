@@ -8,6 +8,7 @@ import time
 from datetime import timedelta
 from typing import Any
 
+from aiohttp import ClientSession
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -128,6 +129,17 @@ class DaedalusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @property
     def machine_name(self) -> str:
         return self.entry.data.get(CONF_MACHINE_NAME, self.serial_number)
+
+    @property
+    def http_session(self) -> ClientSession:
+        return self._api.http_session
+
+    @property
+    def lan_connection(self) -> DaedalusLanConnection | None:
+        """Return the connected LAN transport while its receiver is active."""
+        if self._stopping or self._lan is None or self._lan.closed or self._lan_task is None or self._lan_task.done():
+            return None
+        return self._lan
 
     async def _async_update_data(self) -> dict[str, Any]:
         cloud_enabled = self.entry.data.get(CONF_CLOUD_TELEMETRY)
