@@ -204,6 +204,9 @@
       },
       "cloud_accessory_water": {
         "name": "Water accessory"
+      },
+      "idle": {
+        "name": "Idle"
       }
     },
     "sensor": {
@@ -422,6 +425,28 @@
       },
       "cloud_auto_turn_off_options": {
         "name": "Auto turn-off times (min)"
+      },
+      "last_report": {
+        "name": "Last report"
+      },
+      "statistics_updated": {
+        "name": "Statistics updated"
+      },
+      "status_read_at": {
+        "name": "Last status read"
+      },
+      "statistics_read_at": {
+        "name": "Last statistics read"
+      },
+      "attached_accessory": {
+        "name": "Attached accessory",
+        "state": {
+          "water_spout": "Water spout",
+          "hot_carafe": "Hot milk carafe",
+          "cold_carafe": "Cold milk carafe",
+          "steam_wand": "Steam wand",
+          "none": "None"
+        }
       }
     },
     "select": {

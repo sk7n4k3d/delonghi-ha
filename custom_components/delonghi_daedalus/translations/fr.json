@@ -204,6 +204,9 @@
       },
       "cloud_accessory_water": {
         "name": "Accessoire eau"
+      },
+      "idle": {
+        "name": "Au repos"
       }
     },
     "sensor": {
@@ -422,6 +425,28 @@
       },
       "cloud_auto_turn_off_options": {
         "name": "Extinction automatique (min)"
+      },
+      "last_report": {
+        "name": "Dernier état signalé"
+      },
+      "statistics_updated": {
+        "name": "Statistiques mises à jour"
+      },
+      "status_read_at": {
+        "name": "Dernière lecture de l’état"
+      },
+      "statistics_read_at": {
+        "name": "Dernière lecture des statistiques"
+      },
+      "attached_accessory": {
+        "name": "Accessoire installé",
+        "state": {
+          "water_spout": "Bec à eau",
+          "hot_carafe": "Carafe à lait chaud",
+          "cold_carafe": "Carafe à lait froid",
+          "steam_wand": "Buse vapeur",
+          "none": "Aucun"
+        }
       }
     },
     "select": {

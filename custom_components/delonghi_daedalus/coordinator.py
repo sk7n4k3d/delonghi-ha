@@ -78,6 +78,7 @@ _BREWING_STATISTICS_PROJECTIONS = {
     "recipe_brew_counts": "recipes",
     "cluster_brew_counts": "clusters",
 }
+_BREWING_STATISTICS_TIMES = ("statistics_read_at", "statistics_updated")
 
 
 class DaedalusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -430,6 +431,12 @@ class DaedalusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         if flat:
                             cloud_data[key] = flat
                             if name == "MachineStatus":
+                                cloud_data["status_read_at"] = cloud_data["fetched_at"]
+                                if (
+                                    "Status" in flat
+                                    and (stamp := reported_field_timestamp(document, "Status")) is not None
+                                ):
+                                    cloud_data["last_report"] = stamp
                                 timestamps = {
                                     field: timestamp
                                     for field in HOT_CARAFE_RINSE_EVIDENCE_FIELDS
@@ -480,8 +487,8 @@ class DaedalusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for key in ("maintenance_counters", "machine_settings"):
                 if key in previous:
                     cloud_data[key] = previous[key]
-        if previous and previous.get("machine_name") == thing:
-            for key in _BREWING_STATISTICS_PROJECTIONS:
+        if previous and previous.get("machine_name") == thing and self._credentials()[1:] == credentials[1:]:
+            for key in (*_BREWING_STATISTICS_PROJECTIONS, *_BREWING_STATISTICS_TIMES):
                 if key in previous:
                     cloud_data[key] = previous[key]
             if self.entry.data.get(CONF_DRINK_VISIBILITY) and "visible_drinks_count" in previous:
@@ -516,11 +523,23 @@ class DaedalusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._cloud_data is not cloud_data:
             return  # The original snapshot expired while statistics were pending.
         projections = {key: getattr(statistics, field) for key, field in _BREWING_STATISTICS_PROJECTIONS.items()}
-        interval = BREWING_STATISTICS_POLL_SECONDS if any(projections.values()) else BREWING_STATISTICS_RETRY_SECONDS
+        has_statistics = any(projections.values())
+        interval = BREWING_STATISTICS_POLL_SECONDS if has_statistics else BREWING_STATISTICS_RETRY_SECONDS
         self._brewing_statistics_due_at = time.monotonic() + interval
-        updates = {key: value for key, value in projections.items() if value != cloud_data.get(key, {})}
-        if updates:
-            self._cloud_data = {**cloud_data, **updates}
+        updated_cloud = {
+            **cloud_data,
+            **{key: value for key, value in projections.items() if value or key in cloud_data},
+        }
+        if has_statistics:
+            updated_cloud["statistics_read_at"] = time.time()
+        else:
+            updated_cloud.pop("statistics_read_at", None)
+        if statistics.reported_at is not None:
+            updated_cloud["statistics_updated"] = statistics.reported_at
+        else:
+            updated_cloud.pop("statistics_updated", None)
+        if updated_cloud != cloud_data:
+            self._cloud_data = updated_cloud
             self._publish_snapshot()
 
     async def _async_update_drink_visibility(self, thing: str, jwt: str, cloud_data: dict[str, Any]) -> None:

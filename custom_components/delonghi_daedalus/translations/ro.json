@@ -204,6 +204,9 @@
       },
       "cloud_accessory_water": {
         "name": "Accesoriu pentru apă"
+      },
+      "idle": {
+        "name": "În repaus"
       }
     },
     "sensor": {
@@ -422,6 +425,28 @@
       },
       "cloud_auto_turn_off_options": {
         "name": "Intervale pentru oprirea automată (min)"
+      },
+      "last_report": {
+        "name": "Ultima stare raportată"
+      },
+      "statistics_updated": {
+        "name": "Statistici actualizate"
+      },
+      "status_read_at": {
+        "name": "Ultima citire a stării"
+      },
+      "statistics_read_at": {
+        "name": "Ultima citire a statisticilor"
+      },
+      "attached_accessory": {
+        "name": "Accesoriu montat",
+        "state": {
+          "water_spout": "Duză de apă",
+          "hot_carafe": "Carafă pentru lapte cald",
+          "cold_carafe": "Carafă pentru lapte rece",
+          "steam_wand": "Duză de abur",
+          "none": "Niciunul"
+        }
       }
     },
     "select": {
