@@ -27,6 +27,7 @@ from .const import (
     BREWING_STATISTICS_KEYS,
     CONF_CLOUD_TELEMETRY,
     CONF_DRINK_VISIBILITY,
+    CONF_MODEL,
     DOMAIN,
     MAINTENANCE_COUNTER_KEYS,
     MAINTENANCE_PERCENTAGE_KEYS,
@@ -123,9 +124,10 @@ async def async_setup_entry(
         and record.unique_id.endswith("_brew_count")
     }
     visibility_added = False
+    first_recipe_read_at = None
 
     def _add_cloud_sensors() -> None:
-        nonlocal visibility_added
+        nonlocal first_recipe_read_at, visibility_added
         cloud = (coordinator.data or {}).get("cloud")
         new: list[SensorEntity] = [
             DaedalusCloudSensor(coordinator, source, key, meta=meta) for source, key, meta in discovery.discover(cloud)
@@ -152,8 +154,26 @@ async def async_setup_entry(
                 added_settings_and_counters.add("attached_accessory")
                 new.append(accessory)
         recipes = (cloud or {}).get(DaedalusRecipeBrewCountSensor.cloud_key, {})
+        read_at = (cloud or {}).get("fetched_at")
+        if recipes and first_recipe_read_at is None:
+            first_recipe_read_at = read_at
+        # Give capabilities one cloud poll to arrive before registering new
+        # counters whose Aromatic defaults depend on the verified model.
+        waiting_for_model = (
+            cloud
+            and read_at is not None
+            and read_at == first_recipe_read_at
+            and coordinator.entry.data.get(CONF_MODEL) is None
+            and "capabilities_flat" not in cloud
+        )
         for recipe_id in sorted(recipes.keys() - added_recipes):
             unique_id = f"{coordinator.serial_number}_{_recipe_entity_key(recipe_id)}"
+            if (
+                waiting_for_model
+                and recipe_id in _PRIMADONNA_AROMATIC_RECIPE_NAMES
+                and unique_id not in known_recipe_unique_ids
+            ):
+                continue
             if unique_id not in known_recipe_unique_ids and len(known_recipe_unique_ids) >= _MAX_RECIPE_SENSORS:
                 continue
             known_recipe_unique_ids.add(unique_id)

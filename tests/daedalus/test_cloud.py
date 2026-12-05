@@ -1393,13 +1393,20 @@ def test_statistics_timestamp_uses_metadata_from_published_fields(monkeypatch):
         return_value={
             "BrewingStatisticsTotals": {
                 "timestamp": 1763443200,
-                "state": {"reported": {"Brew": 0, "InError": "invalid", "Recipes": [{"ID": 1, "Brew": 0}]}},
+                "state": {
+                    "reported": {
+                        "Brew": 0,
+                        "InError": "invalid",
+                        "Recipes": [{"ID": 1, "Brew": 0}, {"ID": 8, "Brew": -1}],
+                        "Clusters": [{"Name": "HOT", "Brew": 1}, {"Name": "UNKNOWN", "Brew": 2}],
+                    }
+                },
                 "metadata": {
                     "reported": {
                         "Brew": {"timestamp": 1763443000},
                         "InError": {"timestamp": 1763443100},
-                        "Recipes": {"timestamp": 1763443050},
-                        "Clusters": {"timestamp": 1763443150},
+                        "Recipes": [{"Brew": {"timestamp": 1763443050}}, {"timestamp": 1763443180}],
+                        "Clusters": [{"timestamp": 1763443040}, {"timestamp": 1763443150}],
                     },
                 },
             },
@@ -1413,7 +1420,8 @@ def test_statistics_timestamp_uses_metadata_from_published_fields(monkeypatch):
 
     fetch.return_value["BrewingStatisticsTotals"]["metadata"]["reported"] = {
         "Brew": {"timestamp": True},
-        "Recipes": {"timestamp": float("inf")},
+        "Recipes": [{"Brew": {"timestamp": float("inf")}}],
+        "Clusters": {"timestamp": float("nan")},
     }
     result = asyncio.run(fetch_brewing_statistics_snapshot(None, thing_name="thing1", jwt="jwt"))
     assert result.reported_at is None

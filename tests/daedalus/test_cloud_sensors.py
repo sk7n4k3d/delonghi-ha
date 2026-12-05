@@ -1043,6 +1043,25 @@ def test_aromatic_label_keeps_earlier_recipe_registry_identity(monkeypatch):
     assert named.native_value == 14
 
 
+@pytest.mark.parametrize("capabilities", [None, {"MachineModelUI": "ECAM63070"}])
+def test_new_aromatic_recipe_candidates_wait_one_cloud_read_for_the_model(capabilities):
+    coord = _FakeCoordinator(_cloud(fetched_at=100, recipe_brew_counts={1: 0, 42: 2}))
+    entities: list = []
+    asyncio.run(sp.async_setup_entry(_hass(coord), _entry(), entities.extend))
+    assert [entity._value_key for entity in entities if isinstance(entity, sp.DaedalusRecipeBrewCountSensor)] == [42]
+
+    next_read = _cloud(fetched_at=220, recipe_brew_counts={1: 0, 42: 2})
+    if capabilities is not None:
+        next_read["cloud"]["capabilities_flat"] = capabilities
+    coord.update(next_read)
+    (espresso,) = [
+        entity for entity in entities if isinstance(entity, sp.DaedalusRecipeBrewCountSensor) and entity._value_key == 1
+    ]
+    assert espresso._attr_entity_registry_enabled_default is (capabilities is not None)
+    assert espresso._attr_unique_id == "SN-TEST_recipe_1_brew_count"
+    assert espresso.native_value == 0
+
+
 def test_report_times_accessory_and_idle_discover_late_and_become_unavailable():
     coord = _FakeCoordinator({})
     sensors, binary = [], []

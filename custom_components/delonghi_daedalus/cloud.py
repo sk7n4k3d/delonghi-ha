@@ -1003,12 +1003,16 @@ async def fetch_brewing_statistics_snapshot(
     clusters = _nonnegative_integers(_brewing_rows(reported.get("Clusters"), "Name"), BREWING_CLUSTER_KEYS)
     fields = [key for key, counter in BREWING_STATISTICS_KEYS.items() if counter in counters]
     fields.extend(f"TimeOfDay.{key}" for key in buckets)
-    if recipes:
-        fields.append("Recipes")
-    if clusters:
-        fields.append("Clusters")
     reported_at = max(
-        (stamp for field in fields if (stamp := reported_field_timestamp(document, field)) is not None),
+        (
+            stamp
+            for stamp in (
+                *(reported_field_timestamp(document, field) for field in fields),
+                _brewing_list_timestamp(document, reported, "Recipes", "ID", recipes),
+                _brewing_list_timestamp(document, reported, "Clusters", "Name", clusters, BREWING_CLUSTER_KEYS),
+            )
+            if stamp is not None
+        ),
         default=None,
     )
     return BrewingStatistics(counters, buckets, recipes, clusters, reported_at)
@@ -1030,6 +1034,34 @@ def _brewing_rows(rows: Any, field: str) -> dict[int | str, int]:
             conflicts.add(key)
         counts[key] = count
     return {key: count for key, count in counts.items() if key not in conflicts}
+
+
+def _brewing_list_timestamp(
+    document: dict[str, Any],
+    reported: dict[str, Any],
+    field: str,
+    id_field: str,
+    counts: dict,
+    aliases: dict[str, str] | None = None,
+) -> int | float | None:
+    """Return the newest timestamp for rows whose counts are published."""
+    if not counts:
+        return None
+    metadata = _reported_field_metadata(document, field)
+    if not isinstance(metadata, list):
+        return _metadata_timestamp(metadata)
+    timestamps = []
+    for row, item in zip(reported[field], metadata, strict=False):
+        if not isinstance(row, dict) or not isinstance(item, dict):
+            continue
+        key = row.get(id_field)
+        if type(key) not in (int, str):
+            continue
+        if aliases is not None:
+            key = aliases.get(key)
+        if key in counts and type(row.get("Brew")) is int and row["Brew"] == counts[key]:
+            timestamps.extend(stamp for node in (item, item.get("Brew")) if (stamp := _metadata_timestamp(node)))
+    return max(timestamps, default=None)
 
 
 @dataclass(slots=True)
@@ -1114,14 +1146,23 @@ async def fetch_reported_lan_ip(session: aiohttp.ClientSession, *, thing_name: s
     return None
 
 
-def reported_field_timestamp(document: Any, field: str) -> int | float | None:
-    """Return the metadata timestamp of a canonical reported field."""
-    for key in ("metadata", "reported", *field.split("."), "timestamp"):
+def _reported_field_metadata(document: Any, field: str) -> Any:
+    for key in ("metadata", "reported", *field.split(".")):
         if not isinstance(document, dict):
             return None
         document = document.get(key)
+    return document
+
+
+def _metadata_timestamp(metadata: Any) -> int | float | None:
+    stamp = metadata.get("timestamp") if isinstance(metadata, dict) else None
     # Bound the value to the range of a UTC datetime and reject bool/NaN.
-    return document if type(document) in (int, float) and 0 < document <= 253402300799 else None
+    return stamp if type(stamp) in (int, float) and 0 < stamp <= 253402300799 else None
+
+
+def reported_field_timestamp(document: Any, field: str) -> int | float | None:
+    """Return the metadata timestamp of a canonical reported field."""
+    return _metadata_timestamp(_reported_field_metadata(document, field))
 
 
 def reported_timestamp_is_recent(timestamp: int | float | None) -> bool:
