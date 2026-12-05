@@ -30,7 +30,7 @@ The device page also shows the following diagnostics when the machine provides a
 | Grounds count (raw) | `NotEditable.CoffeeGroundsCnt` |
 | Water total (raw) | `NotEditable.WaterTotQty` |
 
-These are read-only diagnostics. The three numeric readings use the values reported by the appliance. Water volume, temperature labels and count reset behavior require separate model-specific validation. On the ECAM47080, the owner observed rejected setting commands and shadow writes. [ECAM47080 settings evidence](https://github.com/eisi484/ha-delonghi-coffee-lounge/blob/9fa4f22/docs/PROTOCOL_NOTES.md#4-aws-iot-core-policy--why-machinesettings-shadow-writes-fail)
+These are read-only diagnostics. The three numeric readings use the values reported by the appliance. Water volume, temperature labels and count reset behavior require separate model-specific validation. On the ECAM47080, the appliance returned `NOT IMPLEMENTED` for settings commands. The shadow write went unacknowledged. [ECAM47080 settings evidence](https://github.com/eisi484/ha-delonghi-coffee-lounge/blob/9fa4f22/docs/PROTOCOL_NOTES.md#4-aws-iot-core-policy--why-machinesettings-shadow-writes-fail)
 
 ## Add the dashboard card
 
