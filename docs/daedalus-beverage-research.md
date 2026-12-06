@@ -1,6 +1,6 @@
 # My Coffee Lounge beverage protocol research
 
-Static analysis of the shipped My Coffee Lounge Android 1.5.0 build 318 identifies the app's beverage command and response handling. The appliance of interest is the EU PrimaDonna Aromatic ECAM63070 with display and mainboard firmware 1.2.0 and Wi-Fi firmware 2.5.3. Brewing on that model and firmware has yet to be verified.
+Static analysis of the shipped My Coffee Lounge Android 1.5.0 build 318 identifies the app's beverage command and response handling. The appliance of interest is the EU PrimaDonna Aromatic ECAM63070 with display and mainboard firmware 1.2.0 and Wi-Fi firmware 2.5.3. Brewing from Home Assistant on that model and firmware has yet to be verified.
 
 ## Catalog and command
 
@@ -19,5 +19,11 @@ In the ARM64 split, `libapp.so` has SHA-256 `1361634e7d0a72572c5459eac68241e6572
 ## ECAM63070 validation
 
 On the ECAM63070, Home Assistant observed standby, initialization and idle during an attended wake. The app also handles remote control disabled, machine-only drinks and accessory conditions. Idle establishes the observed operating state. A given drink still requires its own catalog and readiness checks.
+
+Two Galão preparations started in My Coffee Lounge each increased recipe 31 and
+the overall brew counter by one. The app displayed size L (approximately 250 mL),
+intensity 4 and a recommendation to set the hot carafe dial to medium foam.
+Home Assistant observed Idle, Busy and Idle, including the Grinding step. The
+reported beverage dispensing value is raw telemetry and has no verified unit.
 
 Useful passive evidence from normal use of an already-paired app would include the named drink and its catalog ID, confirmation of the selected profile slot, the transport used and the matching appliance response and progress transition. Redact the account, appliance identifiers, local addresses and authorization material. Preserve the distinction between dispatch, acknowledgment and the drink reaching completion. This evidence would establish which request variant and reply message the ECAM63070 actually uses. The app code alone leaves the model's valid recipe IDs, the reply message value, flag requirements and the effect of each accessory condition open.

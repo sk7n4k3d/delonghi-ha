@@ -10,6 +10,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 - **Eletta Ultra ECAM47070 names two more brew counters.** Recipe 22 is
   Tea (#117) and recipe 54 is Iced Flat White (#116).
 
+- **PrimaDonna Aromatic ECAM63070** shows the Galão brew count for recipe 31.
+
 ## [1.9.13] — 2026-11-24
 
 ### Added

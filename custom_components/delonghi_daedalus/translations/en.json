@@ -270,6 +270,9 @@
       "recipe_cappuccino_mix_brew_count": {
         "name": "Cappuccino Mix brew count"
       },
+      "recipe_galao_brew_count": {
+        "name": "Galão brew count"
+      },
       "recipe_filter_coffee_brew_count": {
         "name": "Filter Coffee brew count"
       },

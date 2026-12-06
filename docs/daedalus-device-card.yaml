@@ -221,6 +221,14 @@ cards:
       - type: conditional
         conditions:
           - condition: state
+            entity: sensor.example_recipe_31_brew_count
+            state_not: [unknown, unavailable]
+        row:
+          entity: sensor.example_recipe_31_brew_count
+          name: Galão brew count
+      - type: conditional
+        conditions:
+          - condition: state
             entity: sensor.example_statistics_updated
             state_not: [unknown, unavailable]
         row:
