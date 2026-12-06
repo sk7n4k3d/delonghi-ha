@@ -988,10 +988,12 @@ def test_time_buckets_are_an_opt_in_diagnostic_with_real_zero_attributes() -> No
         ("ECAM470.75.TXB", {"MachineModelUI": "ECAM63070"}, False),
         ("ECAM630.70.TB", {}, False),
         ("ECAM630.75", {}, False),
+        ("ECAM63050", {}, False),
+        ("ECAM47080", {}, False),
     ],
 )
 def test_aromatic_recipe_labels_require_verified_product_code(model, capabilities, named):
-    report = _cloud(recipe_brew_counts={1: 3, 15: 7, 42: 0}, capabilities_flat=capabilities)
+    report = _cloud(recipe_brew_counts={1: 3, 15: 7, 31: 2, 42: 0}, capabilities_flat=capabilities)
     coord = _FakeCoordinator(report, model=model)
     added: list = []
     asyncio.run(sp.async_setup_entry(_hass(coord), _entry(), added.extend))
@@ -1001,15 +1003,17 @@ def test_aromatic_recipe_labels_require_verified_product_code(model, capabilitie
         if isinstance(entity, sp.DaedalusRecipeBrewCountSensor)
     }
 
-    assert recipes.keys() == {1, 15, 42}
+    assert recipes.keys() == {1, 15, 31, 42}
     for recipe_id, name_key in {
         1: "recipe_espresso_brew_count",
         15: "recipe_cappuccino_mix_brew_count",
+        31: "recipe_galao_brew_count",
         42: None,
     }.items():
         recipe = recipes[recipe_id]
         assert recipe._attr_unique_id == f"SN-TEST_recipe_{recipe_id}_brew_count"
         assert recipe.suggested_object_id == f"recipe_{recipe_id}_brew_count"
+        assert recipe._attr_entity_registry_enabled_default is (named and name_key is not None)
         if named and name_key is not None:
             assert recipe._attr_translation_key == name_key
             assert not getattr(recipe, "_attr_translation_placeholders", None)
@@ -1044,8 +1048,12 @@ def test_recipe_8_latte_macchiato_name_is_model_scoped(model, translation_key):
     assert recipe.native_value == 7
 
 
-def test_aromatic_label_keeps_earlier_recipe_registry_identity(monkeypatch):
-    generic = sp.DaedalusRecipeBrewCountSensor(_FakeCoordinator(_CLOUD), recipe_id=15)
+@pytest.mark.parametrize(
+    ("recipe_id", "translation_key"),
+    [(15, "recipe_cappuccino_mix_brew_count"), (31, "recipe_galao_brew_count")],
+)
+def test_aromatic_label_keeps_earlier_recipe_registry_identity(monkeypatch, recipe_id, translation_key):
+    generic = sp.DaedalusRecipeBrewCountSensor(_FakeCoordinator(_CLOUD), recipe_id=recipe_id)
     assert generic._attr_translation_key == "recipe_brew_count"
     record = SimpleNamespace(
         unique_id=generic._attr_unique_id,
@@ -1059,12 +1067,12 @@ def test_aromatic_label_keeps_earlier_recipe_registry_identity(monkeypatch):
     monkeypatch.setattr(sp, "entity_registry", registry)
     monkeypatch.setattr(sp, "_MAX_RECIPE_SENSORS", 1)
 
-    coord = _FakeCoordinator(_cloud(recipe_brew_counts={1: 8, 15: 13}), model="ECAM63070")
+    coord = _FakeCoordinator(_cloud(recipe_brew_counts={1: 8, recipe_id: 13}), model="ECAM63070")
     added: list = []
     asyncio.run(sp.async_setup_entry(_hass(coord), _entry(), added.extend))
     (named,) = [entity for entity in added if isinstance(entity, sp.DaedalusRecipeBrewCountSensor)]
 
-    assert named._attr_translation_key == "recipe_cappuccino_mix_brew_count"
+    assert named._attr_translation_key == translation_key
     assert named._attr_unique_id == record.unique_id
     assert named.suggested_object_id == generic.suggested_object_id
     assert named._attr_entity_registry_enabled_default is True
@@ -1072,7 +1080,7 @@ def test_aromatic_label_keeps_earlier_recipe_registry_identity(monkeypatch):
     assert named._attr_state_class == generic._attr_state_class == SensorStateClass.TOTAL_INCREASING
     assert named.native_value == 13
 
-    coord.update(_cloud(recipe_brew_counts={1: 8, 15: 14}))
+    coord.update(_cloud(recipe_brew_counts={1: 8, recipe_id: 14}))
     assert [entity for entity in added if isinstance(entity, sp.DaedalusRecipeBrewCountSensor)] == [named]
     assert named.native_value == 14
 
@@ -1143,18 +1151,28 @@ def test_report_times_accessory_and_idle_discover_late_and_become_unavailable():
 
 
 @pytest.mark.parametrize(
-    ("translation_file", "espresso", "cappuccino_mix"),
+    ("translation_file", "espresso", "cappuccino_mix", "galao"),
     [
-        ("strings.json", "Espresso brew count", "Cappuccino Mix brew count"),
-        ("translations/en.json", "Espresso brew count", "Cappuccino Mix brew count"),
-        ("translations/fr.json", "Nombre d’espressos", "Nombre de préparations de Cappuccino Mix"),
-        ("translations/ro.json", "Număr de preparări de espresso", "Număr de preparări de Cappuccino Mix"),
+        ("strings.json", "Espresso brew count", "Cappuccino Mix brew count", "Galão brew count"),
+        ("translations/en.json", "Espresso brew count", "Cappuccino Mix brew count", "Galão brew count"),
+        (
+            "translations/fr.json",
+            "Nombre d’espressos",
+            "Nombre de préparations de Cappuccino Mix",
+            "Nombre de préparations de Galão",
+        ),
+        (
+            "translations/ro.json",
+            "Număr de preparări de espresso",
+            "Număr de preparări de Cappuccino Mix",
+            "Număr de preparări de Galão",
+        ),
     ],
 )
-def test_aromatic_recipe_count_translations(translation_file, espresso, cappuccino_mix):
+def test_aromatic_recipe_count_translations(translation_file, espresso, cappuccino_mix, galao):
     translations = json.loads((Path(sp.__file__).parent / translation_file).read_text(encoding="utf-8"))
     names = translations["entity"]["sensor"]
     coord = _FakeCoordinator(_CLOUD, model="ECAM63070")
-    for recipe_id, expected in ((1, espresso), (15, cappuccino_mix)):
+    for recipe_id, expected in ((1, espresso), (15, cappuccino_mix), (31, galao)):
         recipe = sp.DaedalusRecipeBrewCountSensor(coord, recipe_id=recipe_id)
         assert names[recipe._attr_translation_key]["name"] == expected

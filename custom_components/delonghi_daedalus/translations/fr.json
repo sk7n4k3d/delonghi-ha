@@ -270,6 +270,9 @@
       "recipe_cappuccino_mix_brew_count": {
         "name": "Nombre de préparations de Cappuccino Mix"
       },
+      "recipe_galao_brew_count": {
+        "name": "Nombre de préparations de Galão"
+      },
       "recipe_filter_coffee_brew_count": {
         "name": "Nombre de préparations de Filter Coffee"
       },
