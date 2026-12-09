@@ -1,4 +1,4 @@
-"""Persist one write-ahead warm-up marker per Home Assistant entry."""
+"""Persist write-ahead command markers for a Home Assistant entry."""
 
 from __future__ import annotations
 
@@ -24,29 +24,29 @@ def entry_lock(hass: HomeAssistant, entry_id: str) -> asyncio.Lock:
     return locks[entry_id]
 
 
-def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
-    return Store(hass, 1, f"{DOMAIN}.warmup.{entry_id}", atomic_writes=True)
+def _store(hass: HomeAssistant, entry_id: str, action: str) -> Store[dict[str, Any]]:
+    return Store(hass, 1, f"{DOMAIN}.{action}.{entry_id}", atomic_writes=True)
 
 
-async def is_pending(hass: HomeAssistant, entry_id: str) -> bool:
+async def is_pending(hass: HomeAssistant, entry_id: str, *, action: str = "warmup") -> bool:
     """Read the marker with the entry lock held."""
     try:
-        marker = await _store(hass, entry_id).async_load()
+        marker = await _store(hass, entry_id, action).async_load()
     except (HomeAssistantError, OSError):
         raise WarmupError("Could not read the warm-up attempt marker.") from None
     return marker is not None and (not isinstance(marker, dict) or marker.get("pending") is not False)
 
 
-async def save_pending(hass: HomeAssistant, entry_id: str, pending: bool) -> None:
+async def save_pending(hass: HomeAssistant, entry_id: str, pending: bool, *, action: str = "warmup") -> None:
     """Persist and verify the marker with the entry lock held."""
 
     async def write() -> None:
         marker = {"pending": pending, "revision": uuid4().hex}
         try:
-            await _store(hass, entry_id).async_save(marker)
+            await _store(hass, entry_id, action).async_save(marker)
             # Home Assistant can log a write error without raising. Read
             # back through a fresh Store so buffered data cannot qualify.
-            if await _store(hass, entry_id).async_load() == marker:
+            if await _store(hass, entry_id, action).async_load() == marker:
                 return
         except (HomeAssistantError, OSError):
             pass

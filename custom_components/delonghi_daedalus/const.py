@@ -72,6 +72,7 @@ CONF_DRINK_VISIBILITY: Final = "drink_visibility"
 CONF_DRINK_FAVORITES: Final = "drink_favorites"
 CONF_FAVORITE_DRINK: Final = "favorite_drink"
 CONF_AROMATIC_WARMUP: Final = "aromatic_warmup"
+CONF_BREW_PILOT: Final = "brew_pilot"
 CONF_AROMATIC_WARMUP_PENDING: Final = "aromatic_warmup_pending"
 
 HOT_CARAFE_RINSE_EVIDENCE_FIELDS: Final = ("Status", "CurrMode", "accessories.CleanHot")

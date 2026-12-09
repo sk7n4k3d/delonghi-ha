@@ -23,10 +23,12 @@ from .api import (
     DaedalusLanIdentityError,
     DaedalusLanSerialMismatchError,
 )
+from .brew_pilot import pilot_supported
 from .cloud import CloudTelemetryError, DirectoryMachine, fetch_reported_lan_ip, list_machines
 from .const import (
     CONF_AROMATIC_WARMUP,
     CONF_AROMATIC_WARMUP_PENDING,
+    CONF_BREW_PILOT,
     CONF_CLOUD_TELEMETRY,
     CONF_DRINK_FAVORITES,
     CONF_DRINK_VISIBILITY,
@@ -162,6 +164,9 @@ class DaedalusOptionsFlow(config_entries.OptionsFlow):
                 warmup = bool(data.get(CONF_AROMATIC_WARMUP))
                 enabled = bool(user_input.get(CONF_CLOUD_TELEMETRY, telemetry))
                 new_warmup = bool(user_input.get(CONF_AROMATIC_WARMUP, warmup))
+                brew_pilot = bool(data.get(CONF_BREW_PILOT))
+                new_brew_pilot = pilot_supported(self._entry) and bool(user_input.get(CONF_BREW_PILOT, brew_pilot))
+                brew_pilot_changed = new_brew_pilot != brew_pilot
                 visibility = bool(data.get(CONF_DRINK_VISIBILITY))
                 new_visibility = bool(user_input.get(CONF_DRINK_VISIBILITY, visibility))
                 favorites = data.get(CONF_DRINK_FAVORITES, [])
@@ -172,11 +177,18 @@ class DaedalusOptionsFlow(config_entries.OptionsFlow):
                 warmup_changed = data.get(CONF_POOL) == GIGYA_POOL_EU and new_warmup != warmup
                 if telemetry and not enabled and not data.get(CONF_LAN_TLS_FINGERPRINT):
                     errors[CONF_CLOUD_TELEMETRY] = "lan_verification_required"
+                if new_brew_pilot and not (enabled and data.get(CONF_LAN_TLS_FINGERPRINT)):
+                    errors[CONF_BREW_PILOT] = "brew_pilot_connection_required"
                 if not errors and warmup_changed and new_warmup:
                     try:
                         await save_pending(self.hass, self._entry.entry_id, False)
                     except WarmupError:
                         errors["base"] = "warmup_storage_error"
+                if not errors and brew_pilot_changed and new_brew_pilot:
+                    try:
+                        await save_pending(self.hass, self._entry.entry_id, False, action="brew")
+                    except WarmupError:
+                        errors["base"] = "brew_pilot_storage_error"
                 if not errors:
                     # Include any session credentials rotated during the storage write.
                     data = self._entry.data
@@ -193,10 +205,12 @@ class DaedalusOptionsFlow(config_entries.OptionsFlow):
                         new_data[CONF_AROMATIC_WARMUP] = new_warmup
                         if new_warmup:
                             new_data.pop(CONF_AROMATIC_WARMUP_PENDING, None)
+                    if brew_pilot_changed:
+                        new_data[CONF_BREW_PILOT] = new_brew_pilot
                     if new_data != data:
                         self.hass.config_entries.async_update_entry(self._entry, data=new_data)
             if not errors:
-                if enabled != telemetry or warmup_changed or new_visibility != visibility or new_favorites != favorites:
+                if new_data != data:
                     await self.hass.config_entries.async_reload(self._entry.entry_id)
                 return self.async_create_entry(title="", data={})
 
@@ -213,6 +227,8 @@ class DaedalusOptionsFlow(config_entries.OptionsFlow):
         }
         if data.get(CONF_POOL) == GIGYA_POOL_EU:
             settings[vol.Optional(CONF_AROMATIC_WARMUP, default=warmup)] = bool
+        if pilot_supported(self._entry):
+            settings[vol.Optional(CONF_BREW_PILOT, default=bool(data.get(CONF_BREW_PILOT)))] = bool
         return self.async_show_form(step_id="init", data_schema=vol.Schema(settings), errors=errors)
 
 
