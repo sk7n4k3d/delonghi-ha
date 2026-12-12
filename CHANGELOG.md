@@ -5,13 +5,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
-### Added
-
-- **Eletta Ultra ECAM47070 names two more brew counters.** Recipe 22 is
-  Tea (#117) and recipe 54 is Iced Flat White (#116).
-
-- **PrimaDonna Aromatic ECAM63070** shows the Galão brew count for recipe 31.
-
 ## [1.9.13] — 2026-11-24
 
 ### Added
@@ -231,6 +224,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   n'est plus envoyé qu'aux firmwares où son efficacité est prouvée sur
   matériel (DL-millcore / PrimaDonna Soul ECAM610.75.MB, Espresso et Long
   Coffee validés), plus en cascade sur toute la gamme.
+
+## [0.5.3] — Release candidate
+
+### Added
+
+- Show the Galão and Latte Macchiato recipe counters on PrimaDonna Aromatic
+  ECAM63070. Add model-verified drink names on Eletta Ultra.
+- Show the time of the last reported status and statistics. Add Idle and accessory
+  indicators and new read-only machine settings and counters where reported.
+- Include a native dashboard example for status, care and recipe counters.
+
+### Fixed
+
+- Keep the Daedalus LAN connection open without outgoing WebSocket PINGs.
+  Configure TCP keepalive through the connected socket on both older and current
+  Home Assistant versions.
 
 ## [0.5.0] — Unreleased
 
