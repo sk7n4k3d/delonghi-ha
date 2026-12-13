@@ -2154,6 +2154,11 @@ class DeLonghiApi:
         - For iced: append ICED(31)=0
         - For cold_brew: append ICED(31)=3 + INTENSITY(38)=value
         - Always append RINSE(39)=1
+
+        Action byte: 0x03 is what the 9 captures used. Issue #130 reports an
+        ECAM452.67.G (Striker_cb 1.1.0) accepting Cold Brew (drink id 120)
+        with action byte 0x01 as well — a permissive firmware, not a
+        different requirement; keep 0x03 as the default.
         - End with profile_save = (profile << 2) | 2
 
         A frame that already starts with 0x0D is already a brew command and is
