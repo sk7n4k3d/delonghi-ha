@@ -796,6 +796,37 @@ def test_tea_and_iced_flat_white_labels_are_scoped_and_keep_identity(model, name
 
 
 @pytest.mark.parametrize(
+    ("model", "named"),
+    [
+        ("ECAM47070", True),
+        ("ECAM470.70", True),
+        ("ECAM63070", True),
+        ("ECAM47075", False),
+        ("ECAM47080", False),
+        (None, False),
+    ],
+)
+def test_recipe_15_cappuccino_mix_label_is_scoped_and_keeps_identity(model, named):
+    # Issue #133: one Cappuccino Mix moved the total (166 to 167), the hot brew
+    # count (150 to 151) and recipe 15 alone (5 to 6) on ECAM47070.
+    coord = _FakeCoordinator(_cloud(recipe_brew_counts={15: 5}), model=model)
+    added: list = []
+    asyncio.run(sp.async_setup_entry(_hass(coord), _entry(), added.extend))
+    (cappuccino_mix,) = [entity for entity in added if isinstance(entity, sp.DaedalusRecipeBrewCountSensor)]
+
+    assert cappuccino_mix.suggested_object_id == "recipe_15_brew_count"
+    assert cappuccino_mix._attr_unique_id == "SN-TEST_recipe_15_brew_count"
+    assert cappuccino_mix._attr_translation_key == (
+        "recipe_cappuccino_mix_brew_count" if named else "recipe_brew_count"
+    )
+    assert cappuccino_mix.native_value == 5
+
+    coord.update(_cloud(recipe_brew_counts={15: 6}))
+    assert [entity for entity in added if isinstance(entity, sp.DaedalusRecipeBrewCountSensor)] == [cappuccino_mix]
+    assert cappuccino_mix.native_value == 6
+
+
+@pytest.mark.parametrize(
     ("translation_file", "tea", "iced_flat_white"),
     [
         ("strings.json", "Tea brew count", "Iced Flat White brew count"),

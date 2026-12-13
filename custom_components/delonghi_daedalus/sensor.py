@@ -82,10 +82,13 @@ _RECIPE_NAMES_BY_MODEL = {
     # counter from 12 to 13 on ECAM47070.
     # Issues #116 and #117 each verified a single recipe counter increment
     # after preparing Iced Flat White (54) and Tea (22), respectively.
+    # Issue #133: one Cappuccino Mix moved the total (166 to 167), the hot brew
+    # count (150 to 151) and recipe 15 alone (5 to 6) on ECAM47070.
     "ECAM47070": {
         **_ELETTA_ULTRA_RECIPE_NAMES,
         9: "recipe_caffelatte_brew_count",
         10: "recipe_flat_white_brew_count",
+        15: "recipe_cappuccino_mix_brew_count",
         22: "recipe_tea_brew_count",
         51: "recipe_iced_cappuccino_brew_count",
         54: "recipe_iced_flat_white_brew_count",
