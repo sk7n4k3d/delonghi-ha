@@ -225,23 +225,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   matériel (DL-millcore / PrimaDonna Soul ECAM610.75.MB, Espresso et Long
   Coffee validés), plus en cascade sur toute la gamme.
 
-## [0.5.3] — Release candidate
+## [0.5.3] — 2026-12-13
 
 ### Added
 
-- Show the Galão and Latte Macchiato recipe counters on PrimaDonna Aromatic
-  ECAM63070. Add model-verified drink names on Eletta Ultra.
-- Show the time of the last reported status and statistics. Add Idle and accessory
-  indicators and new read-only machine settings and counters where reported.
-- Include a native dashboard example for status, care and recipe counters.
+- **PrimaDonna Aromatic ECAM63070 : compteurs *Galão* et *Latte Macchiato*.**
+  Les compteurs de recette 31 (Galão) et 8 (Latte Macchiato) sont nommés, sur
+  preuve télémétrique (une préparation ne fait bouger que le compteur concerné).
+  Noms de boissons vérifiés sur modèle ajoutés aussi pour l'Eletta Ultra
+  (dont *Tea* recette 22 et *Iced Flat White* recette 54).
+- **Horodatage du dernier état et des dernières statistiques signalés.** Ajout
+  des indicateurs Idle et accessoires, et de nouveaux réglages et compteurs en
+  lecture seule quand la machine les rapporte.
+- **Exemple de tableau de bord natif** couvrant état, entretien et compteurs de
+  recettes.
 
 ### Fixed
 
-- Keep the Daedalus LAN connection open without outgoing WebSocket PINGs.
-  Configure TCP keepalive through the connected socket on both older and current
-  Home Assistant versions.
+- **Connexion LAN Daedalus maintenue sans PING WebSocket sortant.** Le keepalive
+  TCP est configuré sur la socket connectée, sur les anciennes comme les versions
+  actuelles de Home Assistant.
 
-## [0.5.0] — Unreleased
+## [0.5.0] — 2026-11-20
 
 ### Breaking changes
 
