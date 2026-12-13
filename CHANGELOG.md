@@ -5,6 +5,48 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+## [1.9.14] — 2026-12-13
+
+### Added
+
+- **Diagnostics de fraîcheur du moniteur LAN (#97).** Les diagnostics exposent
+  désormais l'âge du dernier moniteur LAN, pour distinguer un moniteur figé d'une
+  machine réellement silencieuse.
+- **Inférence des phases café sur DL-millcore (#113).** Sur PrimaDonna Soul,
+  l'état *Brewing* est déduit des moniteurs LAN frais et vérifiés (actions
+  listées dans l'issue), sans toucher au chemin cloud Eletta ni aux états lait,
+  nettoyage et repos ; les échantillons mélangés, périmés ou malformés sont
+  rejetés.
+- **Expérience optionnelle de sélection de grains F0 (DL-millcore uniquement,
+  #109).** Service dédié envoyant un paquet B9 F0 (CRC + timestamp, sans
+  signature ECAM ni repli cloud), sur les index capteur exacts 0-6. Désactivé
+  par défaut, la sélection historique et l'authentification transport sont
+  préservées.
+
+### Fixed
+
+- **Fin de la double extraction sur PrimaDonna Soul (#107).** Les commandes
+  d'extraction `data_request` non idempotentes n'envoient plus qu'**une seule
+  forme de paquet par polling** (forme native sans `app_id` par défaut) : les
+  firmwares qui acceptaient les deux formes agissaient deux fois. Si aucune
+  acceptation n'est observée sous ~45 s (moniteur resté `Ready`, session vivante),
+  la commande est renvoyée **une seule fois** avec l'autre forme, et la forme qui
+  fonctionne est mémorisée par machine (persistée dans l'entrée de config). Les
+  commandes idempotentes gardent la paire de compatibilité (#10/#34). Garde-fous
+  contre une régression #98 : pas de renvoi dès que la distribution a commencé,
+  jamais plus d'un renvoi par commande, aucun renvoi sur session morte ou
+  re-keyée.
+- **Alarme « Nettoyage nécessaire » désactivée par défaut sur Eletta Explore
+  (#108).** Sur DL-striker-*, le bit 16 s'allume juste après le rinçage de mise
+  sous tension et s'efface avec le bit 0 (réservoir vide) à la réinsertion du
+  réservoir : c'est un témoin transitoire de rinçage, pas la demande de nettoyage
+  du groupe brasseur. L'entité est enregistrée désactivée par défaut sur ce
+  modèle (logique d'état inchangée, réactivable par l'utilisateur).
+- **Alarme réservoir d'eau au démarrage différée sur DL-millcore (#110).**
+  L'avertissement d'attente au démarrage est retardé, les notifications passent
+  en anglais, et les fermetures de notification échouées sont réessayées
+  proprement.
+
 ## [1.9.13] — 2026-11-24
 
 ### Added
