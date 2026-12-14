@@ -2219,7 +2219,8 @@ class TestCounterFreshnessPlumbing:
     def test_full_refresh_publishes_freshness(self):
         api = self._api()
         coord, _, _ = _make_coord(api=api)
-        coord._last_full_refresh = 0.0  # overdue: force the full path
+        coord._last_full_refresh = -FULL_REFRESH_INTERVAL - 1  # CI-safe: monotonic() may be small
+
         result = _run(coord._async_update_data())
         assert result["counters_updated_at"] == {"total_beverages": self._STAMP}
         api.parse_counter_freshness.assert_called_once()
@@ -2227,7 +2228,7 @@ class TestCounterFreshnessPlumbing:
     def test_light_poll_serves_cached_freshness(self):
         api = self._api()
         coord, _, _ = _make_coord(api=api)
-        coord._last_full_refresh = 0.0
+        coord._last_full_refresh = -FULL_REFRESH_INTERVAL - 1  # CI-safe: monotonic() may be small
         _run(coord._async_update_data())
         # Now the timers are fresh, so this poll takes the light path.
         coord._last_full_refresh = monotonic()
