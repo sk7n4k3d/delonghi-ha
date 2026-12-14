@@ -15,10 +15,12 @@ one of them lagging makes the sum lag — taking the newest would advertise a
 number as current when it is not.
 """
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 from custom_components.delonghi_coffee.api import DeLonghiApi
+from custom_components.delonghi_coffee.coordinator import DeLonghiCoordinator
 from custom_components.delonghi_coffee.sensor import COUNTER_SENSORS, DeLonghiCounterSensor
 
 
@@ -186,3 +188,54 @@ class TestCounterSensorAttributes:
         coord.data = {"counters": {"espresso": 5}, "counters_updated_at": None}
         coord.local_baseline = None
         assert "snapshot_age_min" not in _make_sensor(coord, "espresso").extra_state_attributes
+
+
+class TestSnapshotAgeAgainstBaseline:
+    """The age describes the cloud datapoint — so it must vanish when the
+    baseline, not the cloud, is what ``native_value`` actually displays.
+
+    A fresh ``snapshot_age_min`` next to a hand-entered count would claim that
+    screen reading was just measured, which is the same mistake #112 is about.
+    """
+
+    def _coord(self, cloud: dict, baselines: dict, stamp: str | None = "2026-12-06T22:02:46+00:00"):
+        coord = DeLonghiCoordinator(MagicMock(), MagicMock(), "DSN-1")
+        asyncio.run(coord.local_baseline.async_set_many(baselines))
+        coord._baseline_loaded = True
+        coord.data = {
+            "counters": cloud,
+            "counters_updated_at": {"espresso": stamp} if stamp else {},
+        }
+        return coord
+
+    def _attrs(self, coord):
+        return _make_sensor(coord, "espresso").extra_state_attributes
+
+    def test_baseline_supplying_the_value_drops_the_age(self):
+        # merge() shows max(300, 350) = 350, a number nobody is measuring.
+        attrs = self._attrs(self._coord({"espresso": 300}, {"espresso": 350}))
+        assert attrs["source"] == "baseline"
+        assert "snapshot_age_min" not in attrs
+        assert "snapshot_at" not in attrs
+
+    def test_age_returns_when_the_cloud_catches_up(self):
+        attrs = self._attrs(self._coord({"espresso": 360}, {"espresso": 350}))
+        assert attrs["source"] == "cloud"
+        assert "snapshot_age_min" in attrs
+
+    def test_age_returns_when_the_baseline_is_removed(self):
+        coord = self._coord({"espresso": 300}, {"espresso": 350})
+        assert "snapshot_age_min" not in self._attrs(coord)
+        asyncio.run(coord.local_baseline.async_clear(["espresso"]))
+        assert "snapshot_age_min" in self._attrs(coord)
+
+    def test_cloud_only_counter_keeps_its_age(self):
+        attrs = self._attrs(self._coord({"espresso": 300}, {}))
+        assert "snapshot_age_min" in attrs
+        assert "source" not in attrs
+
+    def test_incomparable_cloud_keeps_the_age(self):
+        """merge() falls back to the cloud when the pair cannot be compared, so
+        the displayed value is still the cloud's and its age stays honest."""
+        attrs = self._attrs(self._coord({"espresso": "n/a"}, {"espresso": 350}))
+        assert "snapshot_age_min" in attrs

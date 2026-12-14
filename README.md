@@ -193,16 +193,19 @@ Two deliberate details:
   properties reports the age of its **stalest** input — a sum is only as current
   as its oldest addend. A single machine-wide "newest timestamp" would print a
   fresh age on a counter whose own property last moved a week ago.
-- **No age when there is no cloud stamp.** A counter served by a
-  `set_baseline_from_screen` override, or whose property carries no
-  `data_updated_at`, simply omits both attributes rather than guessing.
+- **No age for a value that has none.** The attributes describe the *cloud*
+  datapoint, so they are omitted when the property carries no `data_updated_at`,
+  and dropped while a `set_baseline_from_screen` override is what the sensor
+  actually displays — a fresh age beside a hand-entered count would claim that
+  screen reading was just measured. They come back on their own when the cloud
+  catches up or the baseline is removed.
 
 To gate an automation on the value actually being recent:
 
 ```yaml
 condition:
   - condition: numeric_state
-    entity: sensor.coffee_total_beverages
+    entity_id: sensor.coffee_total_beverages
     attribute: snapshot_age_min
     below: 1440
 ```

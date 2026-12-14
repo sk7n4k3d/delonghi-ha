@@ -16,10 +16,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
   pas distinguer ce cas d'un pipeline mort. L'âge est **par compteur** et non
   global : un total sommé sur plusieurs propriétés rapporte l'âge de son entrée
   la plus ancienne, une somme n'étant jamais plus fraîche que son addend le plus
-  vieux. Un compteur servi par un repli `set_baseline_from_screen`, ou dont la
-  propriété ne porte pas d'horodatage, omet les deux attributs plutôt que de
-  deviner. Aucun changement de comportement : cadence de rafraîchissement
-  inchangée.
+  vieux. Les deux attributs décrivent le datapoint cloud : ils sont donc omis
+  quand la propriété ne porte pas d'horodatage, et retirés tant qu'un repli
+  `set_baseline_from_screen` est ce que le capteur affiche — un âge frais à côté
+  d'un nombre saisi à la main le ferait passer pour une mesure. Ils reviennent
+  d'eux-mêmes quand le cloud rattrape le repli ou qu'il est supprimé. Aucun
+  changement de comportement : cadence de rafraîchissement inchangée.
 - **Le correctif #112 est un diagnostic, pas un bug.** La section « Forcing Data
   Refresh » du README était trop optimiste : le ping rafraîchit le moniteur et
   l'état, pas les compteurs sur DL-millcore, où un `get_properties` juste après

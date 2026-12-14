@@ -441,9 +441,37 @@ class DeLonghiCounterSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Snapshot age for this counter, plus the baseline override details."""
-        attrs: dict[str, Any] = dict(self._snapshot_attributes())
+        # The age describes the cloud datapoint. When the merge displays the
+        # manual baseline instead, that age belongs to a number the user is not
+        # looking at -- a fresh age beside a hand-entered count would claim the
+        # screen reading was just measured. So it is dropped while the baseline
+        # supplies the state, and returns on its own once the cloud catches up.
+        attrs: dict[str, Any] = {} if self._baseline_supplies_display() else dict(self._snapshot_attributes())
         attrs.update(self._baseline_attributes())
         return attrs
+
+    def _baseline_supplies_display(self) -> bool:
+        """True when ``native_value`` shows the hand-entered baseline.
+
+        Mirrors ``LocalBaselineStore.merge`` exactly -- ``max(cloud, baseline)``,
+        cloud on an incomparable pair -- because the snapshot age has to be
+        suppressed for precisely the values the merge replaces, no more and no
+        less. A looser rule would hide a real age; a tighter one would keep
+        lying beside a baseline.
+        """
+        store = getattr(self.coordinator, "local_baseline", None)
+        if not isinstance(store, LocalBaselineStore):
+            return False
+        baseline = store.get(self._counter_key)
+        if baseline is None:
+            return False
+        cloud_val = (self.coordinator.data.get("counters") or {}).get(self._counter_key)
+        if cloud_val is None:
+            return True
+        try:
+            return not (cloud_val >= baseline)
+        except TypeError:
+            return False
 
     def _snapshot_attributes(self) -> dict[str, Any]:
         """How old the cloud value behind this counter actually is (issue #135).
