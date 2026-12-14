@@ -11,7 +11,7 @@ import re
 import struct
 import threading
 import time
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import requests
@@ -103,6 +103,24 @@ def _clamp_token_ttl(expires_in: Any, default: int = 86400) -> float:
     except (TypeError, ValueError):
         ttl = float(default)
     return max(ttl, float(_MIN_TOKEN_TTL_SECONDS))
+
+
+def _parse_ayla_timestamp(raw: Any) -> datetime | None:
+    """Normalise an Ayla ``data_updated_at`` to an aware UTC datetime.
+
+    Ayla writes ``2026-12-06T22:02:46Z`` for the properties endpoint; a naive
+    or offset-bearing stamp is accepted and converted. Anything unparsable
+    returns ``None`` — the caller drops the age rather than guessing it.
+    """
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 class DeLonghiAuthError(Exception):
@@ -261,6 +279,10 @@ class DeLonghiApi:
         self._sw_version: str | None = None
         self._oem_model: str = oem_model
         self._custom_recipe_names: dict[int, str] = {}
+        # Issue #135: which Ayla property fed each counter key, filled in by
+        # ``parse_counters`` and read back by ``parse_counter_freshness``. A list
+        # because a computed counter (the PrimaDonna total) has several.
+        self._counter_sources: dict[str, list[str]] = {}
 
         # Gigya always uses EU1 (confirmed from app manifest)
         self._gigya_url: str = GIGYA_URL
@@ -1355,6 +1377,16 @@ class DeLonghiApi:
                     _LOGGER.debug("Counter property %s = %s", name, str(val)[:200])
 
         counters: dict[str, Any] = {}
+        # Issue #135 — provenance. Each counter key records the property (or
+        # properties, for a computed total) its value came from, so the sensor
+        # can report the age of *its own* source rather than borrowing the
+        # freshest timestamp on the machine. A global "newest counter property"
+        # would show a two-minute-old age on a counter whose property last moved
+        # a week ago — the exact mistake #112 asks us not to make.
+        sources: dict[str, list[str]] = {}
+
+        def note(counter_key: str, prop_name: str) -> None:
+            sources.setdefault(counter_key, []).append(prop_name)
 
         # --- Simple integer counters ---
         counter_map: dict[str, str] = {
@@ -1412,6 +1444,7 @@ class DeLonghiApi:
                         counters[friendly] = int(val)
                     except (ValueError, TypeError):
                         counters[friendly] = val
+                    note(friendly, prop_name)
 
         # --- JSON aggregates (Eletta only) ---
         # On PrimaDonna Soul these same d7xx properties are individual integer
@@ -1440,6 +1473,9 @@ class DeLonghiApi:
                                 counters[f"{prefix}_{key}"] = int(v)
                             except (ValueError, TypeError):
                                 counters[f"{prefix}_{key}"] = v
+                            # The whole JSON blob is one datapoint: every
+                            # sub-counter inherits that property's stamp.
+                            note(f"{prefix}_{key}", prop_name)
                     except json.JSONDecodeError:
                         pass
 
@@ -1452,6 +1488,7 @@ class DeLonghiApi:
             if raw is not None:
                 with contextlib.suppress(ValueError, TypeError):
                     counters["other_tot_bev_other"] = int(raw)
+                    note("other_tot_bev_other", "d702_tot_bev_other")
 
         # --- Descale progress (Eletta only — reads d580_service_parameters) ---
         # PrimaDonna Soul has no d580. Users can watch `beverages_since_descale`
@@ -1466,7 +1503,9 @@ class DeLonghiApi:
                     descale_status = int(svc.get("descale_status", 0))
                     if threshold > 0:
                         counters["descale_progress"] = min(round(calc_qty / threshold * 100), 100)
+                        note("descale_progress", "d580_service_parameters")
                     counters["descale_status"] = descale_status
+                    note("descale_status", "d580_service_parameters")
                 except (json.JSONDecodeError, ValueError, TypeError):
                     pass
 
@@ -1486,6 +1525,7 @@ class DeLonghiApi:
                 if val is not None:
                     with contextlib.suppress(ValueError, TypeError):
                         counters[f"bean_system_{bs_id}_uses"] = int(val)
+                        note(f"bean_system_{bs_id}_uses", prop_name)
 
         # --- Computed total — sum all beverage categories ---
         # Real user data (issue #3) proves d700 and d701_bw are SEPARATE on PrimaDonna:
@@ -1500,24 +1540,72 @@ class DeLonghiApi:
             total_parts = ["total_black_beverages", "total_bw_beverages", "total_water_beverages"]
         computed_total = 0
         has_parts = False
+        part_sources: list[str] = []
         for key in total_parts:
             val = counters.get(key)
             if isinstance(val, int):
                 computed_total += val
                 has_parts = True
+                part_sources.extend(sources.get(key, []))
         # Include "other" category if the sensor has a numeric value.
+        # ``or`` (not an isinstance test) is the pre-existing rule: a zero
+        # ``other_tot_bev_other`` falls through to ``other_other``, and the
+        # provenance has to follow whichever one actually fed the sum.
         other = counters.get("other_tot_bev_other") or counters.get("other_other")
         if isinstance(other, int):
             computed_total += other
             has_parts = True
+            other_key = "other_tot_bev_other" if counters.get("other_tot_bev_other") else "other_other"
+            part_sources.extend(sources.get(other_key, []))
         if has_parts:
             counters["computed_total"] = computed_total
+            sources["computed_total"] = part_sources
             # On PrimaDonna there's no d701_tot_bev_b, so "Total Beverages"
             # would be permanently blank. Alias computed_total into it so the
             # existing sensor shows a meaningful value everywhere.
-            counters.setdefault("total_beverages", computed_total)
+            if "total_beverages" not in counters:
+                counters["total_beverages"] = computed_total
+                sources["total_beverages"] = part_sources
 
+        self._counter_sources = sources
         return counters
+
+    def get_counter_sources(self) -> dict[str, list[str]]:
+        """Which Ayla property fed each counter key (issue #135).
+
+        Populated by ``parse_counters``, same read-after-parse pattern as
+        ``parse_available_beverages`` / ``get_custom_recipe_names``. Empty
+        before the first parse.
+        """
+        return dict(getattr(self, "_counter_sources", {}))
+
+    def parse_counter_freshness(self, props: dict[str, Any]) -> dict[str, str]:
+        """Newest-deferrable timestamp per counter key (issue #135).
+
+        Ayla stamps every property with ``data_updated_at`` — when the *cloud*
+        last took that value. On DL-millcore the machine pushes its counter
+        batch once a week (issue #112), so this is the only honest answer to
+        "how old is this number". Returned as UTC ISO so the sensor can age it.
+
+        A counter is only as fresh as its stalest contributing property: the
+        PrimaDonna total is a sum, and one lagging addend makes the sum lag.
+        A counter whose provenance includes a property with no readable stamp
+        gets no entry at all — an unknown age beats a wrong one, because a
+        user will read either as fact.
+        """
+        freshness: dict[str, str] = {}
+        for counter_key, prop_names in getattr(self, "_counter_sources", {}).items():
+            stamps: list[datetime] = []
+            for prop_name in prop_names:
+                raw = (props.get(prop_name) or {}).get("data_updated_at")
+                stamp = _parse_ayla_timestamp(raw)
+                if stamp is None:
+                    stamps = []
+                    break
+                stamps.append(stamp)
+            if stamps:
+                freshness[counter_key] = min(stamps).isoformat()
+        return freshness
 
     def brew_beverage(
         self, dsn: str, beverage_key: str, profile: int = 2, status: dict[str, Any] | None = None

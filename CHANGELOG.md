@@ -5,6 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+### Added
+
+- **Âge de l'instantané des compteurs (#135).** Chaque capteur de compteur expose
+  désormais `snapshot_at` (l'horodatage Ayla `data_updated_at` de la propriété
+  qui l'alimente) et `snapshot_age_min` (l'ancienneté en minutes). #112 a établi
+  que la machine publie ses compteurs selon son propre rythme — une fois par
+  semaine sur DL-millcore, irrégulièrement sur DL-striker-cb — donc un chiffre
+  immobile peut être parfaitement sain ; sans âge visible, l'utilisateur ne peut
+  pas distinguer ce cas d'un pipeline mort. L'âge est **par compteur** et non
+  global : un total sommé sur plusieurs propriétés rapporte l'âge de son entrée
+  la plus ancienne, une somme n'étant jamais plus fraîche que son addend le plus
+  vieux. Un compteur servi par un repli `set_baseline_from_screen`, ou dont la
+  propriété ne porte pas d'horodatage, omet les deux attributs plutôt que de
+  deviner. Aucun changement de comportement : cadence de rafraîchissement
+  inchangée.
+- **Le correctif #112 est un diagnostic, pas un bug.** La section « Forcing Data
+  Refresh » du README était trop optimiste : le ping rafraîchit le moniteur et
+  l'état, pas les compteurs sur DL-millcore, où un `get_properties` juste après
+  une boisson renvoie les mêmes valeurs.
+
 ## [1.9.14] — 2026-12-13
 
 ### Added

@@ -2195,3 +2195,51 @@ class TestExperimentalF0BeanLan:
             _run(coord.async_select_bean_f0_lan(True))
         coord._lan_server.enqueue_command.assert_not_called()
         api.send_command.assert_not_called()
+
+
+# ──────────────── Issue #135: counter snapshot freshness plumbing ────────────────
+
+
+class TestCounterFreshnessPlumbing:
+    """``parse_counter_freshness`` output must reach ``coordinator.data``.
+
+    The stamps come from the same ``get_properties`` fetch as the counters, so
+    they are only available on a full refresh — but a light poll must keep
+    serving the cached map, or the attribute would blink out every 60 s.
+    """
+
+    _STAMP = "2026-12-06T22:02:46+00:00"
+
+    def _api(self):
+        api = _make_api()
+        api.parse_counters = MagicMock(return_value={"total_beverages": 3432})
+        api.parse_counter_freshness = MagicMock(return_value={"total_beverages": self._STAMP})
+        return api
+
+    def test_full_refresh_publishes_freshness(self):
+        api = self._api()
+        coord, _, _ = _make_coord(api=api)
+        coord._last_full_refresh = 0.0  # overdue: force the full path
+        result = _run(coord._async_update_data())
+        assert result["counters_updated_at"] == {"total_beverages": self._STAMP}
+        api.parse_counter_freshness.assert_called_once()
+
+    def test_light_poll_serves_cached_freshness(self):
+        api = self._api()
+        coord, _, _ = _make_coord(api=api)
+        coord._last_full_refresh = 0.0
+        _run(coord._async_update_data())
+        # Now the timers are fresh, so this poll takes the light path.
+        coord._last_full_refresh = monotonic()
+        coord._last_keepalive = monotonic()
+        result = _run(coord._async_update_data())
+        assert result["counters_updated_at"] == {"total_beverages": self._STAMP}
+        # Read once per full refresh, not re-derived on the light poll.
+        api.parse_counter_freshness.assert_called_once()
+
+    def test_freshness_defaults_empty_before_any_refresh(self):
+        coord, _, _ = _make_coord(api=self._api())
+        coord._last_full_refresh = monotonic()
+        coord._last_keepalive = monotonic()
+        result = _run(coord._async_update_data())
+        assert result["counters_updated_at"] == {}

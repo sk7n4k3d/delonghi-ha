@@ -170,6 +170,10 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_keepalive: float = 0
         self._keepalive_failures: int = 0
         self._cached_counters: dict[str, Any] = {}
+        # Issue #135: per-counter ``data_updated_at``, cached alongside the
+        # counters so a 60 s poll still reports the age of the snapshot it is
+        # serving instead of dropping the attribute until the next full refresh.
+        self._cached_counters_updated_at: dict[str, str] = {}
         # Consecutive full refreshes during which the cloud stayed under a
         # local baseline, per counter key (issue #90). Keys that catch up, or
         # whose baseline was removed, simply disappear from this dict.
@@ -805,6 +809,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             need_full = (now - self._last_full_refresh) >= FULL_REFRESH_INTERVAL
             counters = self._cached_counters
+            counters_updated_at = self._cached_counters_updated_at
 
             # Read status (monitor property from cloud cache), then overlay
             # the monitor the machine pushes on the LAN socket when that
@@ -942,6 +947,9 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
                 # Parse everything from the single fetch
                 counters = self.api.parse_counters(all_props)
+                # Issue #135: read the stamps from the same fetch, before any
+                # later parse call overwrites the provenance.
+                counters_updated_at = self.api.parse_counter_freshness(all_props)
 
                 if not self.beverages:
                     self.beverages = self.api.parse_available_beverages(all_props)
@@ -1109,6 +1117,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "monitor_ts": status.get("monitor_ts"),
                 "profile": status.get("profile", 0),
                 "counters": counters,
+                "counters_updated_at": counters_updated_at,
                 "beverages": self.beverages,
                 "active_profile": published_active,
                 "profiles": self._cached_profiles.get("profiles", {}),
@@ -1127,6 +1136,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if need_full:
                 self._track_baseline_masking(counters, observed_baseline_revisions)
                 self._cached_counters = counters
+                self._cached_counters_updated_at = counters_updated_at
                 self._last_full_refresh = now
             result["baseline_masking"] = dict(self._baseline_mask_streak)
             return result

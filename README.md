@@ -163,6 +163,50 @@ frames on a `DL-striker-best`, not of changing the action set by analogy.
 | `sensor.coffee_grounds_container` | Grounds container fill percentage |
 | ... | Per-drink counters, total water, descale count |
 
+#### How old is that number? `snapshot_at` / `snapshot_age_min`
+
+Every counter sensor carries two attributes describing the age of **its own**
+cloud value:
+
+| Attribute | Meaning |
+|-----------|---------|
+| `snapshot_at` | UTC timestamp Ayla stamped on the property that fed this counter (`data_updated_at`) |
+| `snapshot_age_min` | Whole minutes between that stamp and now |
+
+The machine decides when it publishes counters — Home Assistant only reads
+whatever the cloud is holding. The cadence is model-specific, and on the two
+models measured so far it is nowhere near real time:
+
+| Model | Counter publish cadence | Evidence |
+|-------|------------------------|----------|
+| PrimaDonna Soul (DL-millcore) | one batch push per week, at a near-fixed time | [#112](https://github.com/sk7n4k3d/delonghi-ha/issues/112): datapoints 7 days apart to within seconds, jumps of +48 and +57 drinks in between |
+| Eletta Explore (DL-striker-cb) | irregular, hours to days | [#112](https://github.com/sk7n4k3d/delonghi-ha/issues/112): jumps of +31 and +3, then frozen while the app showed 11 more drinks |
+| Other models | not measured | treat a large age as expected, not as a fault |
+
+So a PrimaDonna Soul counter that has not moved for a week is healthy, not
+stuck. `snapshot_age_min` is what tells that apart from a dead pipeline without
+log-diving.
+
+Two deliberate details:
+
+- **The age is per counter, not per machine.** A total built by summing several
+  properties reports the age of its **stalest** input — a sum is only as current
+  as its oldest addend. A single machine-wide "newest timestamp" would print a
+  fresh age on a counter whose own property last moved a week ago.
+- **No age when there is no cloud stamp.** A counter served by a
+  `set_baseline_from_screen` override, or whose property carries no
+  `data_updated_at`, simply omits both attributes rather than guessing.
+
+To gate an automation on the value actually being recent:
+
+```yaml
+condition:
+  - condition: numeric_state
+    entity: sensor.coffee_total_beverages
+    attribute: snapshot_age_min
+    below: 1440
+```
+
 ### Binary Sensors (Alarms)
 
 | Entity | Description |
@@ -441,7 +485,15 @@ POST /apiv1/dsns/{DSN}/properties/app_device_connected/datapoints.json
 Body: {"datapoint": {"value": "<base64 of timestamp + app_id>"}}
 ```
 
-Wait 5-10 seconds, then read properties — counters will be fresh.
+Wait 5-10 seconds, then read properties — the monitor/status path will be fresh.
+
+**This does not refresh the counters on every model.** On DL-millcore a full
+`get_properties` taken right after brewing returned the same counter values,
+because the machine had not published a new batch yet — the weekly push is not
+triggered by a ping, a drink, a power cycle or the Coffee Link app
+([#112](https://github.com/sk7n4k3d/delonghi-ha/issues/112)). Check
+`snapshot_age_min` on the counter sensor to see whether a value is genuinely
+current rather than assuming the ping did its job.
 
 ### API Credentials
 

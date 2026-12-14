@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from binascii import crc_hqx
+from datetime import UTC, datetime
 from time import time
 from typing import Any
 
@@ -439,6 +440,45 @@ class DeLonghiCounterSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        """Snapshot age for this counter, plus the baseline override details."""
+        attrs: dict[str, Any] = dict(self._snapshot_attributes())
+        attrs.update(self._baseline_attributes())
+        return attrs
+
+    def _snapshot_attributes(self) -> dict[str, Any]:
+        """How old the cloud value behind this counter actually is (issue #135).
+
+        ``snapshot_at`` is the Ayla ``data_updated_at`` of the property that fed
+        *this* counter, ``snapshot_age_min`` how long ago that was. Issue #112
+        established that the machine, not the integration, decides the cadence —
+        a weekly batch push on DL-millcore, irregular on DL-striker-cb — so a
+        number that has not moved can be perfectly healthy. Without an age the
+        user cannot tell that apart from a dead pipeline, and assumes the worst.
+
+        Deliberately per-counter: a machine-wide "newest counter timestamp"
+        would print a fresh age on a counter whose own property last moved a
+        week ago, which is worse than saying nothing.
+        """
+        freshness = self.coordinator.data.get("counters_updated_at")
+        if not isinstance(freshness, dict):
+            return {}
+        stamp = freshness.get(self._counter_key)
+        if not isinstance(stamp, str):
+            return {}
+        try:
+            updated = datetime.fromisoformat(stamp)
+        except ValueError:
+            return {}
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=UTC)
+        # Rounded, not floored: the stamp is produced seconds ago on a full
+        # refresh, and flooring would report a brand-new snapshot as 0 minutes
+        # old only by luck of when the state was written. Clamped at zero for a
+        # device clock running slightly ahead of Home Assistant's.
+        age_min = max(0, round((datetime.now(UTC) - updated).total_seconds() / 60))
+        return {"snapshot_at": updated.isoformat(), "snapshot_age_min": age_min}
+
+    def _baseline_attributes(self) -> dict[str, Any]:
         """Expose cloud value + baseline so the override is debuggable.
 
         Only emit attrs when a baseline exists — keeps the entity card
