@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+## [1.9.15] — 2026-12-14
+
 ### Added
 
 - **Âge de l'instantané des compteurs (#135).** Chaque capteur de compteur expose
