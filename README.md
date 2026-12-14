@@ -179,7 +179,7 @@ models measured so far it is nowhere near real time:
 
 | Model | Counter publish cadence | Evidence |
 |-------|------------------------|----------|
-| PrimaDonna Soul (DL-millcore) | one batch push per week, at a near-fixed time | [#112](https://github.com/sk7n4k3d/delonghi-ha/issues/112): datapoints 7 days apart to within seconds, jumps of +48 and +57 drinks in between |
+| PrimaDonna Soul (DL-millcore) | one batch push per week, at a near-fixed time — and a **partial** one: only a subset of the properties is stamped each week | [#112](https://github.com/sk7n4k3d/delonghi-ha/issues/112): datapoints 7 days apart to within seconds, jumps of +48 and +57 drinks in between; the 13 Dec push stamped the per-drink counters and left `d700`–`d703` at 6 Dec |
 | Eletta Explore (DL-striker-cb) | irregular, hours to days | [#112](https://github.com/sk7n4k3d/delonghi-ha/issues/112): jumps of +31 and +3, then frozen while the app showed 11 more drinks |
 | Other models | not measured | treat a large age as expected, not as a fault |
 
@@ -191,8 +191,11 @@ Two deliberate details:
 
 - **The age is per counter, not per machine.** A total built by summing several
   properties reports the age of its **stalest** input — a sum is only as current
-  as its oldest addend. A single machine-wide "newest timestamp" would print a
-  fresh age on a counter whose own property last moved a week ago.
+  as its oldest addend. This is not hypothetical: on the 13 Dec DL-millcore push
+  the per-drink counters came back 22 h old while `d700`–`d703` stayed at 6 Dec,
+  so the totals were nearly 8 days old. A machine-wide "newest timestamp" would
+  have printed 22 h across the board and hidden exactly the case it is meant to
+  catch.
 - **No age for a value that has none.** The attributes describe the *cloud*
   datapoint, so they are omitted when the property carries no `data_updated_at`,
   and dropped while a `set_baseline_from_screen` override is what the sensor
