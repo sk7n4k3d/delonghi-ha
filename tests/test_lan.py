@@ -664,6 +664,24 @@ class TestCoordinatorSendCommandLan:
             assert prop["value"] == "b64packet=="
         assert prop["base_type"] == "string"
 
+    def test_brew_opcode_uses_one_packet_shape_without_brew_flag(self) -> None:
+        """A non-idempotent brew frame must never be bundled in both shapes."""
+        coord = _make_coordinator()
+        coord.api._cmd_property = "data_request"
+        coord.api._build_packet = MagicMock(return_value="b64packet==")
+        server = MagicMock()
+        server.session = MagicMock()
+        server.enqueue_command = AsyncMock()
+        coord._lan_server = server
+
+        # Match the reported PrimaDonna hot-water command shape.
+        brew_cmd = bytes.fromhex("0d0f83f010010f00391b012701065458")
+        assert asyncio.run(coord.send_command_lan(brew_cmd)) is True
+
+        coord.api._build_packet.assert_called_once_with(brew_cmd, include_app_id=False)
+        payload = server.enqueue_command.call_args.args[0]
+        assert len(payload["properties"]) == 1
+
     def test_uses_app_data_request_for_striker(self) -> None:
         coord = _make_coordinator()
         coord.api._cmd_property = "app_data_request"

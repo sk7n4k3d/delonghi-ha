@@ -1460,8 +1460,11 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         property_name = self.api._cmd_property or "app_data_request"  # noqa: SLF001
 
         # A brew is non-idempotent: some firmware executes both shapes.
-        # Other commands retain the compatibility pair used since #10/#34.
-        if self.api._cmd_property == "data_request" and brew:  # noqa: SLF001
+        # Infer the brew opcode as a safety net for callers that omit the
+        # explicit flag. Other commands retain the compatibility pair used
+        # since #10/#34.
+        is_brew_command = len(ecam_bytes) >= 4 and ecam_bytes[0] == 0x0D and ecam_bytes[2:4] == b"\x83\xF0"
+        if self.api._cmd_property == "data_request" and (brew or is_brew_command):  # noqa: SLF001
             selected = self._lan_brew_shape if shape is None else shape
             receipt = BrewReceipt(selected, self._snapshot_brew_receipt, retry_guard)
             b64 = self.api._build_packet(ecam_bytes, include_app_id=selected)  # noqa: SLF001
