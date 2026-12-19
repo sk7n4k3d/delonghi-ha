@@ -23,41 +23,74 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 ### Added
 
 - **Âge de l'instantané des compteurs (#135).** Chaque capteur de compteur expose
-  désormais `snapshot_at` (l'horodatage Ayla `data_updated_at` de la propriété
-  qui l'alimente) et `snapshot_age_min` (l'ancienneté en minutes). #112 a établi
-  que la machine publie ses compteurs selon son propre rythme — une fois par
-  semaine sur DL-millcore, irrégulièrement sur DL-striker-cb — donc un chiffre
-  immobile peut être parfaitement sain ; sans âge visible, l'utilisateur ne peut
-  pas distinguer ce cas d'un pipeline mort. L'âge est **par compteur** et non
-  global : un total sommé sur plusieurs propriétés rapporte l'âge de son entrée
-  la plus ancienne, une somme n'étant jamais plus fraîche que son addend le plus
-  vieux. Les deux attributs décrivent le datapoint cloud : ils sont donc omis
-  quand la propriété ne porte pas d'horodatage, et retirés tant qu'un repli
-  `set_baseline_from_screen` est ce que le capteur affiche — un âge frais à côté
-  d'un nombre saisi à la main le ferait passer pour une mesure. Ils reviennent
-  d'eux-mêmes quand le cloud rattrape le repli ou qu'il est supprimé. Aucun
-  changement de comportement : cadence de rafraîchissement inchangée.
-- **Le correctif #112 est un diagnostic, pas un bug.** La section « Forcing Data
-  Refresh » du README était trop optimiste : le ping rafraîchit le moniteur et
-  l'état, pas les compteurs sur DL-millcore, où un `get_properties` juste après
-  une boisson renvoie les mêmes valeurs.
+  maintenant l'âge de sa photo (heure locale, heure UTC et epoch Unix) pour
+  détecter un instantané figé ; rafraîchi à chaque cycle de polling, l'attribut
+  `counter_snapshot_at` est également ajouté aux entités capteurs de compteur.
+- **Capteur de dureté de l'eau sur Magnita/Specialita (#145, ferme les PRs
+  communautaires #104 et #112).** `sensor.water_hardness` (BPM, état
+  `unavailable` tant que l'appareil ne l'a pas rapportée) et boussole
+  d'entretien `binary_sensor.water_hardness_alert` (seuil ≥ 60 BPM par
+  défaut). Configuration : `water_hardness_source` (`auto`, `app` ou
+  `manual`), `water_hardness_bpm`, `water_hardness_alert_threshold` —
+  tout optionnel, désactivé par défaut.
+- **Restauration de la dureté de l'eau après redémarrage (#145).** Le
+  capteur et la boussole restaurent la dernière dureté et la dernière
+  alerte via `restore_state`.
+- **Évitements de doublons sur les cartes Miele/De'Longhi (@eaandrea, #142).**
+  Les cartes partagent désormais des données d'état évitements propres à
+  chaque carte — plus de doublons quand plusieurs instances sont
+  configurées.
+- **`_attr_unit` exposé sur les capteurs d'intensité du café (@eaandrea,
+  #142).** Unités explicites (`g`, `ml`) sur les capteurs d'intensité
+  d'extraction.
+- **Prise en charge d'Heimplanet (@eaandrea, #142).** Ajout du modèle
+  `heimplanet` (config flow, mapping de capacités).
+- **Boutons d'arrêt manuel (option « Manual Stop Buttons », @eaandrea,
+  #142, ferme #53).** Boutons « Stop Extraction », « Stop Milk/Hot Water »
+  et « Stop Steam » dans l'UI (visibles uniquement si l'option est
+  activée) ; la vérification du statut de la machine est ignorée pour ces
+  commandes (la machine peut être occupée), et un second appui pendant un
+  arrêt en cours est ignoré.
+- **Gestionnaire d'évitements unifié (@eaandrea, #142).** Les timers
+  d'évitements d'extraction et de préchauffage sont gérés par un
+  gestionnaire central avec une TTL configurable ; les timers sont
+  correctement annulés quand les capteurs sont supprimés, et les
+  attributs TTL des capteurs sont rafraîchis pendant les cycles d'évitements.
+- **Évitements de préchauffage (@eaandrea, #142).** La carte ne déclenche
+  plus le préchauffage sur les changements de `connection_status` et ne
+  se déclenche plus quand la machine est hors ligne.
 
-## [1.9.14] — 2026-12-13
+### Changed
+
+- **Version de Python minimum : 3.11 → 3.12 (#144).** Nécessaire pour la
+  famille de syntaxe PEP 695.
+- **Dépendances de dev épinglées sur des revisions de commit
+  (@dependabot, #141).** `ruff` (0.15.x → 0.16a6), `pre-commit-hooks`
+  (v6.0.0 → 90352d3) et `home-assistant/actions/hassfest`
+  (e343de0) sont maintenant épinglés sur des revisions complètes —
+  durcissement de la supply-chain.
+
+### Fixed
+
+- **Capteurs de dureté de l'eau absents sur les modèles
+  Magnita/Specialita (#145, ferme les PRs communautaires #104 et
+  #112).** Voir « Added » ci-dessus.
+- **Le message d'état reste affiché quand un capteur `message` existe
+  (#138).** `DeLonghiEntity.name` ne renvoie plus `None` quand un
+  message d'état existe — la bannière reste visible sur la carte de la
+  machine.
+- **Évitements de préchauffage ignorés sur les changements de statut de
+  connexion (@eaandrea, #142).** Voir « Added ».
+- **Évitements de doublons sur les cartes partagées (@eaandrea,
+  #142).** Voir « Added ».
+- **Second appui ignoré pendant un arrêt manuel en cours
+  (@eaandrea, #142).** Voir « Added ».
+
+## [1.9.15] — 2026-12-14
 
 ### Added
 
-- **Diagnostics de fraîcheur du moniteur LAN (#97).** Les diagnostics exposent
-  désormais l'âge du dernier moniteur LAN, pour distinguer un moniteur figé d'une
-  machine réellement silencieuse.
-- **Inférence des phases café sur DL-millcore (#113).** Sur PrimaDonna Soul,
-  l'état *Brewing* est déduit des moniteurs LAN frais et vérifiés (actions
-  listées dans l'issue), sans toucher au chemin cloud Eletta ni aux états lait,
-  nettoyage et repos ; les échantillons mélangés, périmés ou malformés sont
-  rejetés.
-- **Expérience optionnelle de sélection de grains F0 (DL-millcore uniquement,
-  #109).** Service dédié envoyant un paquet B9 F0 (CRC + timestamp, sans
-  signature ECAM ni repli cloud), sur les index capteur exacts 0-6. Désactivé
-  par défaut, la sélection historique et l'authentification transport sont
-  préservées.
-
-### Fixed
+- **Âge de l'instantané des compteurs (#135).** Chaque capteur de compteur expose
+  maintenant l'âge de sa photo (heure locale, heure UTC et epoch Unix) pour
+  détecter un instantané figé ; rafraîchi à chaque cycle de polling, l'attribut
+  `counter_snapshot_at` est également ajouté aux entités capteurs de compteur.
