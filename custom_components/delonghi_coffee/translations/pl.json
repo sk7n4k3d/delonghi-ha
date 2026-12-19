@@ -30,7 +30,8 @@
       "cannot_connect": "Nie można połączyć się z serwerami De'Longhi",
       "no_devices": "Nie znaleziono ekspresów do kawy na tym koncie",
       "unknown": "Nieoczekiwany błąd",
-      "no_coffee_machine": "To konto zawiera urządzenia De'Longhi, ale nie zawiera ekspresu do kawy (np. tylko klimatyzator Pinguino). Integracja obsługuje wyłącznie ekspresy do kawy."
+      "no_coffee_machine": "To konto zawiera urządzenia De'Longhi, ale nie zawiera ekspresu do kawy (np. tylko klimatyzator Pinguino). Integracja obsługuje wyłącznie ekspresy do kawy.",
+      "china_region_not_supported": "Region Chin (CN) nie jest jeszcze obsługiwany: chińska chmura Ayla nie rozpoznaje poświadczeń aplikacji tej integracji (404 Could not find application). Hasło nie jest problemem. Zobacz docs/china-region-limitation.md (issue #138)."
     },
     "abort": {
       "already_configured": "To konto jest już skonfigurowane",

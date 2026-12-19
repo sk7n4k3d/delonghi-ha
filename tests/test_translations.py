@@ -192,3 +192,11 @@ def test_every_translation_key_in_code_exists_in_en():
         available = set(entity.get(domain, {}))
         missing = sorted(keys - available)
         assert not missing, f"{domain} translation_keys used in code but missing from en.json: {missing}"
+
+
+def test_china_region_not_supported_error_references_doc():
+    """Issue #138: the CN error must point at the known-limitation note."""
+    en = json.loads((TRANSLATIONS_DIR / "en.json").read_text(encoding="utf-8"))
+    message = en["config"]["error"]["china_region_not_supported"]
+    assert "china-region-limitation.md" in message
+    assert "#138" in message

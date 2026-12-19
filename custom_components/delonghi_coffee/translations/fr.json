@@ -30,7 +30,8 @@
       "cannot_connect": "Impossible de se connecter aux serveurs De'Longhi",
       "no_devices": "Aucune machine a cafe trouvee sur ce compte",
       "unknown": "Erreur inattendue",
-      "no_coffee_machine": "Ce compte contient des appareils De'Longhi mais aucune machine à café (par ex. uniquement un climatiseur Pinguino). L'intégration ne gère que les machines à café."
+      "no_coffee_machine": "Ce compte contient des appareils De'Longhi mais aucune machine à café (par ex. uniquement un climatiseur Pinguino). L'intégration ne gère que les machines à café.",
+      "china_region_not_supported": "La région Chine (CN) n'est pas encore prise en charge : le cloud Ayla chinois ne connaît pas les identifiants d'application de cette intégration (404 Could not find application). Votre mot de passe n'est pas en cause. Voir docs/china-region-limitation.md (issue #138)."
     },
     "abort": {
       "already_configured": "Ce compte est deja configure",

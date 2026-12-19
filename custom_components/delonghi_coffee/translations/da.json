@@ -30,7 +30,8 @@
       "cannot_connect": "Kan ikke oprette forbindelse til De'Longhis servere",
       "no_devices": "Ingen kaffemaskiner fundet på denne konto",
       "unknown": "Uventet fejl",
-      "no_coffee_machine": "Denne konto har De'Longhi-apparater men ingen kaffemaskine (f.eks. kun et Pinguino-klimaanlæg). Integrationen understøtter kun kaffemaskiner."
+      "no_coffee_machine": "Denne konto har De'Longhi-apparater men ingen kaffemaskine (f.eks. kun et Pinguino-klimaanlæg). Integrationen understøtter kun kaffemaskiner.",
+      "china_region_not_supported": "Kina (CN)-regionen understøttes ikke endnu: Ayla-skyen i Kina kender ikke denne integrations applikationsoplysninger (404 Could not find application). Din adgangskode er ikke problemet. Se docs/china-region-limitation.md (issue #138)."
     },
     "abort": {
       "already_configured": "Denne konto er allerede konfigureret",

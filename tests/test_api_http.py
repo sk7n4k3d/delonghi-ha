@@ -13,6 +13,7 @@ from custom_components.delonghi_coffee.api import (
     DeLonghiApi,
     DeLonghiApiError,
     DeLonghiAuthError,
+    DeLonghiRegionNotSupportedError,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -72,6 +73,53 @@ class TestAuthentication:
 
         with pytest.raises(DeLonghiAuthError):
             api.authenticate()
+
+    def test_cn_ayla_404_application_raises_region_not_supported(self):
+        """Issue #138: the CN tenant's 404 'Could not find application' is not bad credentials."""
+        api = DeLonghiApi("test@example.com", "password", region="CN")
+        gigya_data = json.loads((FIXTURES / "gigya_login_response.json").read_text())
+
+        api._session = MagicMock()
+        api._session.post.side_effect = [
+            _mock_response(200, gigya_data),  # Gigya OK — account exists globally
+            _mock_response(200, {"id_token": "jwt"}),  # getJWT OK
+            _mock_response(404, text='{"errors":"Could not find application"}'),  # CN tenant
+        ]
+
+        with pytest.raises(DeLonghiRegionNotSupportedError, match="Could not find application"):
+            api.authenticate()
+
+    def test_cn_ayla_404_requires_application_message(self):
+        """A CN 404 with another body is an ordinary auth error, not the #138 limitation."""
+        api = DeLonghiApi("test@example.com", "password", region="CN")
+        gigya_data = json.loads((FIXTURES / "gigya_login_response.json").read_text())
+
+        api._session = MagicMock()
+        api._session.post.side_effect = [
+            _mock_response(200, gigya_data),
+            _mock_response(200, {"id_token": "jwt"}),
+            _mock_response(404, text="Not Found"),
+        ]
+
+        with pytest.raises(DeLonghiAuthError) as excinfo:
+            api.authenticate()
+        assert not isinstance(excinfo.value, DeLonghiRegionNotSupportedError)
+
+    def test_non_cn_ayla_404_is_not_region_not_supported(self):
+        """The CN-specific classification must not leak to the EU/US regions."""
+        api = DeLonghiApi("test@example.com", "password", region="EU")
+        gigya_data = json.loads((FIXTURES / "gigya_login_response.json").read_text())
+
+        api._session = MagicMock()
+        api._session.post.side_effect = [
+            _mock_response(200, gigya_data),
+            _mock_response(200, {"id_token": "jwt"}),
+            _mock_response(404, text='{"errors":"Could not find application"}'),
+        ]
+
+        with pytest.raises(DeLonghiAuthError) as excinfo:
+            api.authenticate()
+        assert not isinstance(excinfo.value, DeLonghiRegionNotSupportedError)
 
     def test_no_id_token_raises(self):
         """Missing id_token in Gigya response raises AuthError."""

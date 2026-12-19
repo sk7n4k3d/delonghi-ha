@@ -9,7 +9,7 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.data_entry_flow import FlowResult
 
-from .api import DeLonghiApi, DeLonghiApiError, DeLonghiAuthError
+from .api import DeLonghiApi, DeLonghiApiError, DeLonghiAuthError, DeLonghiRegionNotSupportedError
 from .const import CONF_REGION, DOMAIN, REGIONS
 from .logger import get_logger
 
@@ -112,6 +112,8 @@ class DeLonghiCoffeeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         title=f"De'Longhi {device.get('product_name', device['dsn'])}",
                         data=self._entry_data_for(device),
                     )
+            except DeLonghiRegionNotSupportedError:
+                errors["base"] = "china_region_not_supported"
             except DeLonghiAuthError:
                 errors["base"] = "invalid_auth"
             except DeLonghiApiError:
@@ -173,6 +175,8 @@ class DeLonghiCoffeeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
                 return self.async_abort(reason="reauth_successful")
 
+            except DeLonghiRegionNotSupportedError:
+                errors["base"] = "china_region_not_supported"
             except DeLonghiAuthError:
                 errors["base"] = "invalid_auth"
             except DeLonghiApiError:
