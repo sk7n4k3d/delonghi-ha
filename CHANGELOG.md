@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+## [1.9.17] — 2026-12-19
+
+### Fixed
+
+- **Bean System : rafraîchi dès le push LAN après un changement de grain F0 (#114).** Les propriétés de slot poussées sur le socket LAN (`d250..d256_beansystem_N`) sont re-parsées et fusionnées dans `data["beans"]` : `sensor.*_bean_system` voit le nouveau choix immédiatement au lieu d'attendre le refresh cloud complet (≈3,5 min). Les autres slots et le reste des données sont inchangés ; aucune requête cloud.
+
 ### Changed
 
 - **Région Chine (CN) : erreur distincte au lieu de « mot de passe invalide » (#138).**
