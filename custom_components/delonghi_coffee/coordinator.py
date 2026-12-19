@@ -1463,7 +1463,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Infer the brew opcode as a safety net for callers that omit the
         # explicit flag. Other commands retain the compatibility pair used
         # since #10/#34.
-        is_brew_command = len(ecam_bytes) >= 4 and ecam_bytes[0] == 0x0D and ecam_bytes[2:4] == b"\x83\xF0"
+        is_brew_command = len(ecam_bytes) >= 4 and ecam_bytes[0] == 0x0D and ecam_bytes[2:4] == b"\x83\xf0"
         if self.api._cmd_property == "data_request" and (brew or is_brew_command):  # noqa: SLF001
             selected = self._lan_brew_shape if shape is None else shape
             receipt = BrewReceipt(selected, self._snapshot_brew_receipt, retry_guard)
