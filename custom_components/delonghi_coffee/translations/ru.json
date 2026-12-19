@@ -30,7 +30,8 @@
       "cannot_connect": "Не удаётся подключиться к серверам De'Longhi",
       "no_devices": "Кофемашины не найдены в этом аккаунте",
       "unknown": "Непредвиденная ошибка",
-      "no_coffee_machine": "На этом аккаунте есть устройства De'Longhi, но нет кофемашины (например, только кондиционер Pinguino). Интеграция поддерживает только кофемашины."
+      "no_coffee_machine": "На этом аккаунте есть устройства De'Longhi, но нет кофемашины (например, только кондиционер Pinguino). Интеграция поддерживает только кофемашины.",
+      "china_region_not_supported": "Регион Китай (CN) пока не поддерживается: китайское облако Ayla не знает учётные данные приложения этой интеграции (404 Could not find application). Пароль ни при чём. См. https://github.com/sk7n4k3d/delonghi-ha/blob/master/docs/china-region-limitation.md (issue #138)."
     },
     "abort": {
       "already_configured": "Этот аккаунт уже настроен",

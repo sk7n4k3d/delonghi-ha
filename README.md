@@ -90,7 +90,7 @@ Home Assistant custom integration for Wi-Fi-enabled De'Longhi coffee machines, i
 - **19 binary sensors** — all machine alarms (water empty, grounds full, descale needed, beans empty, drip tray, hydraulic, heater probe, and more)
 - **Accessory detection** — milk-based drinks require the Latte Crema module; the integration checks it is attached before sending the brew command
 - **16 language translations** — da, de, en, es, fr, it, ja, ko, nb, nl, pl, pt, ru, sv, uk, zh-Hans
-- **Multi-region support** — EU, US, and CN Ayla/Gigya endpoints
+- **Multi-region support** — EU and US Ayla/Gigya endpoints (China is a [known limitation](docs/china-region-limitation.md))
 - **Cloud polling** — monitor status every 60 s, automatically accelerated to 10 s while the machine is in a transient state (brewing, descaling, rinsing…), with a full counter/profile refresh every 10 min
 - **Automatic token refresh** and retry logic with backoff
 - **Reauth flow** — seamless re-authentication when credentials expire

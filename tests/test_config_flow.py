@@ -6,7 +6,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.delonghi_coffee import config_flow as cf_mod
-from custom_components.delonghi_coffee.api import DeLonghiApiError, DeLonghiAuthError
+from custom_components.delonghi_coffee.api import (
+    DeLonghiApiError,
+    DeLonghiAuthError,
+    DeLonghiRegionNotSupportedError,
+)
 from custom_components.delonghi_coffee.config_flow import (
     DeLonghiCoffeeConfigFlow,
     DeLonghiOptionsFlow,
@@ -226,6 +230,25 @@ class TestUserStepErrors:
         assert result["type"] == "form"
         assert result["errors"] == {"base": "invalid_auth"}
 
+    def test_china_region_not_supported_returns_distinct_error(self):
+        """Issue #138: a CN tenant app-not-found is not 'Invalid email or password'."""
+        flow = _make_flow()
+        api = MagicMock()
+        api.authenticate = MagicMock(side_effect=DeLonghiRegionNotSupportedError("CN tenant"))
+        with patch.object(cf_mod, "DeLonghiApi", return_value=api):
+            result = _run(
+                flow.async_step_user(
+                    {
+                        "email": "u@x.com",
+                        "password": "p",
+                        "region": "CN",
+                    }
+                )
+            )
+        assert result["type"] == "form"
+        assert result["errors"] == {"base": "china_region_not_supported"}
+        api.close.assert_called_once()
+
     def test_api_error_returns_cannot_connect(self):
         flow = _make_flow()
         api = MagicMock()
@@ -320,6 +343,17 @@ class TestReauthStep:
         with patch.object(cf_mod, "DeLonghiApi", return_value=api):
             result = _run(flow.async_step_reauth_confirm({"password": "x"}))
         assert result["errors"] == {"base": "invalid_auth"}
+
+    def test_reauth_confirm_china_region_not_supported(self):
+        flow = _make_flow()
+        fake_entry = MagicMock()
+        fake_entry.data = {"email": "u@x.com", "region": "CN"}
+        flow._reauth_entry = fake_entry
+        api = MagicMock()
+        api.authenticate = MagicMock(side_effect=DeLonghiRegionNotSupportedError("CN tenant"))
+        with patch.object(cf_mod, "DeLonghiApi", return_value=api):
+            result = _run(flow.async_step_reauth_confirm({"password": "x"}))
+        assert result["errors"] == {"base": "china_region_not_supported"}
 
     def test_reauth_confirm_api_error(self):
         flow = _make_flow()

@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+### Changed
+
+- **Région Chine (CN) : erreur distincte au lieu de « mot de passe invalide » (#138).**
+  Le 404 `Could not find application` du tenant Ayla chinois est désormais reconnu
+  (`DeLonghiRegionNotSupportedError`) et le flux de configuration affiche
+  `china_region_not_supported`, avec un lien vers `docs/china-region-limitation.md`.
+  La région CN reste non prise en charge tant que la paire d'identifiants
+  d'application n'est pas fournie ; EU/US inchangés.
+
 ## [1.9.16] — 2026-12-19
 
 ### Fixed

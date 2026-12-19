@@ -127,6 +127,19 @@ class DeLonghiAuthError(Exception):
     """Authentication error."""
 
 
+class DeLonghiRegionNotSupportedError(DeLonghiAuthError):
+    """The selected region is not supported by this integration (issue #138).
+
+    Raised when the Ayla tenant for the chosen region answers 404
+    ``Could not find application`` to ``token_sign_in``: the application pair
+    the integration ships is not registered in that tenant (China). This is
+    not a credential problem, so the config flow must not show
+    ``invalid_auth``. Subclass of :class:`DeLonghiAuthError` so every generic
+    auth handler keeps working; ``config_flow`` catches it first and maps it
+    to its own error key.
+    """
+
+
 class DeLonghiApiError(Exception):
     """API communication error."""
 
@@ -288,6 +301,7 @@ class DeLonghiApi:
         self._gigya_url: str = GIGYA_URL
 
         # Region-specific Ayla endpoints AND credentials
+        self._region: str = region
         region_cfg = REGIONS.get(region, REGIONS["EU"])
         self._ayla_app_id: str = region_cfg["ayla_app_id"]
         self._ayla_app_secret: str = region_cfg["ayla_app_secret"]
@@ -673,6 +687,19 @@ class DeLonghiApi:
 
             if ayla_resp.status_code != 200:
                 _LOGGER.error("Ayla auth failed: %s %s", ayla_resp.status_code, sanitize(ayla_resp.text[:200]))
+                # Issue #138: the China tenant rejects the application pair it
+                # does not know with 404 "Could not find application". That is
+                # a known region limitation, not a wrong password — let the
+                # config flow say so instead of showing invalid_auth.
+                if (
+                    self._region == "CN"
+                    and ayla_resp.status_code == 404
+                    and "Could not find application" in ayla_resp.text
+                ):
+                    raise DeLonghiRegionNotSupportedError(
+                        "Ayla China rejected the application pair: 404 Could not find application "
+                        "(see docs/china-region-limitation.md, issue #138)"
+                    )
                 raise DeLonghiAuthError(f"Ayla auth failed: {ayla_resp.status_code}")
 
             ayla_data: dict[str, Any] = ayla_resp.json()

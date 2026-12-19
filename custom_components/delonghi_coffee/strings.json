@@ -30,7 +30,8 @@
       "cannot_connect": "Cannot connect to De'Longhi servers",
       "no_devices": "No coffee machines found on this account",
       "no_coffee_machine": "This account has De'Longhi appliances but no coffee machine (e.g. only a Pinguino air conditioner). The integration only supports coffee machines.",
-      "unknown": "Unexpected error"
+      "unknown": "Unexpected error",
+      "china_region_not_supported": "China (CN) region is not supported yet: the CN Ayla cloud does not know this integration's application credentials (404 Could not find application). Your password is not the problem. See https://github.com/sk7n4k3d/delonghi-ha/blob/master/docs/china-region-limitation.md (issue #138)."
     },
     "abort": {
       "already_configured": "This account is already configured",
