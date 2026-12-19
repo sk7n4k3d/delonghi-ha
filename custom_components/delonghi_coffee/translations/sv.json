@@ -31,7 +31,7 @@
       "no_devices": "Inga kaffemaskiner hittades på detta konto",
       "unknown": "Oväntat fel",
       "no_coffee_machine": "Det här kontot har De'Longhi-apparater men ingen kaffemaskin (t.ex. bara en Pinguino-luftkonditionering). Integrationen stöder endast kaffemaskiner.",
-      "china_region_not_supported": "Kina (CN)-regionen stöds inte ännu: Ayla-molnet i Kina känner inte igen den här integrationens applikationsuppgifter (404 Could not find application). Ditt lösenord är inte problemet. Se https://github.com/sk7n4k3d/delonghi-ha/blob/master/docs/china-region-limitation.md (issue #138)."
+      "china_region_not_supported": "Kina (CN)-regionen stöds inte ännu: Ayla-molnet i Kina känner inte igen den här integrationens applikationsuppgifter (404 Could not find application). Ditt lösenord är inte problemet. Se docs/china-region-limitation.md (issue #138)."
     },
     "abort": {
       "already_configured": "Detta konto är redan konfigurerat",

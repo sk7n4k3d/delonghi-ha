@@ -31,7 +31,7 @@
       "no_devices": "이 계정에서 커피 머신을 찾을 수 없습니다",
       "unknown": "예기치 않은 오류",
       "no_coffee_machine": "이 계정에 De'Longhi 가전제품은 있지만 커피 머신이 없습니다 (예: Pinguino 에어컨만 있음). 이 통합은 커피 머신만 지원합니다.",
-      "china_region_not_supported": "중국(CN) 지역은 아직 지원되지 않습니다: 중국 Ayla 클라우드가 이 통합의 애플리케이션 자격 증명을 인식하지 못합니다(404 Could not find application). 비밀번호 문제가 아닙니다. https://github.com/sk7n4k3d/delonghi-ha/blob/master/docs/china-region-limitation.md (issue #138)을 참고하세요."
+      "china_region_not_supported": "중국(CN) 지역은 아직 지원되지 않습니다: 중국 Ayla 클라우드가 이 통합의 애플리케이션 자격 증명을 인식하지 못합니다(404 Could not find application). 비밀번호 문제가 아닙니다. docs/china-region-limitation.md (issue #138)을 참고하세요."
     },
     "abort": {
       "already_configured": "이 계정은 이미 구성되어 있습니다",

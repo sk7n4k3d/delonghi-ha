@@ -31,7 +31,7 @@
       "no_devices": "No se encontraron cafeteras en esta cuenta",
       "unknown": "Error inesperado",
       "no_coffee_machine": "Esta cuenta tiene electrodomésticos De'Longhi pero ninguna cafetera (p. ej., solo un aire acondicionado Pinguino). La integración solo admite cafeteras.",
-      "china_region_not_supported": "La región China (CN) aún no es compatible: la nube de Ayla en China no reconoce las credenciales de aplicación de esta integración (404 Could not find application). Su contraseña no es el problema. Consulte https://github.com/sk7n4k3d/delonghi-ha/blob/master/docs/china-region-limitation.md (issue #138)."
+      "china_region_not_supported": "La región China (CN) aún no es compatible: la nube de Ayla en China no reconoce las credenciales de aplicación de esta integración (404 Could not find application). Su contraseña no es el problema. Consulte docs/china-region-limitation.md (issue #138)."
     },
     "abort": {
       "already_configured": "Esta cuenta ya está configurada",

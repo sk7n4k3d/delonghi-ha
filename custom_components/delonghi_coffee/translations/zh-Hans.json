@@ -31,7 +31,7 @@
       "no_devices": "此账户未找到咖啡机",
       "unknown": "意外错误",
       "no_coffee_machine": "此账户有 De'Longhi 家电，但没有咖啡机（例如只有 Pinguino 空调）。此集成仅支持咖啡机。",
-      "china_region_not_supported": "暂不支持中国（CN）地区：中国 Ayla 云不认可此集成的应用凭据（404 Could not find application）。您的密码没有问题。请参阅 https://github.com/sk7n4k3d/delonghi-ha/blob/master/docs/china-region-limitation.md（issue #138）。"
+      "china_region_not_supported": "暂不支持中国（CN）地区：中国 Ayla 云不认可此集成的应用凭据（404 Could not find application）。您的密码没有问题。请参阅 docs/china-region-limitation.md（issue #138）。"
     },
     "abort": {
       "already_configured": "此账户已配置",
