@@ -45,6 +45,12 @@ _LOGGER = get_logger(__name__)
 # and the machine pushes the same names on the LAN socket.
 LAN_MONITOR_PROPERTIES: tuple[str, ...] = ("d302_monitor_machine", "d302_monitor")
 
+# Issue #114: the bean-slot properties api.parse_bean_systems reads
+# (``d250_beansystem_0`` … ``d256_beansystem_6``). A LAN push of one of these
+# is the machine's freshest word about that slot, so it can refresh the Bean
+# System sensor immediately instead of waiting for the cloud full refresh.
+BEAN_SYSTEM_PROPERTIES: tuple[str, ...] = tuple(f"d{250 + i}_beansystem_{i}" for i in range(7))
+
 # Issue #46: one transient cloud hiccup (requests ConnectionError seen
 # ~1.1x/day in user logs) used to mark every entity unavailable for a full
 # poll cycle. Before giving up, retry the failed fetch once after a short
@@ -1305,6 +1311,45 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "holds the module's single registration slot"
             )
 
+    def _merge_lan_bean_slots(self, cached: list[tuple[str, Any]]) -> list[dict[str, Any]] | None:
+        """Merge LAN-pushed bean-slot properties into the cached bean list.
+
+        Issue #114: ``data["beans"]`` is rebuilt only by the cloud full
+        refresh (every FULL_REFRESH_INTERVAL), so a bean-slot property the
+        machine pushed on the LAN socket stayed invisible on
+        ``sensor.*_bean_system`` for minutes. Re-parse the pushed slots with
+        the same parser and replace just those ids in ``_cached_beans`` —
+        other configured profiles keep their cached values. Returns the new
+        list, or ``None`` when this push carried no bean-slot property.
+        """
+        props = {name: {"value": value} for name, value in cached if name in BEAN_SYSTEM_PROPERTIES and value}
+        if not props:
+            return None
+        try:
+            updates = self.api.parse_bean_systems(props)
+        except Exception:  # noqa: BLE001 — LAN data is an optimisation, never fatal
+            _LOGGER.debug("LAN bean-slot parse skipped", exc_info=True)
+            return None
+        if not updates:
+            return None
+        current = self._cached_beans
+        if not current and isinstance(getattr(self, "data", None), dict):
+            current = self.data.get("beans") or []
+        merged = [dict(bean) for bean in current if isinstance(bean, dict)]
+        by_id = {bean.get("id"): idx for idx, bean in enumerate(merged)}
+        for bean in updates:
+            if not isinstance(bean, dict):
+                continue
+            idx = by_id.get(bean.get("id"))
+            if idx is None:
+                by_id[bean.get("id")] = len(merged)
+                merged.append(bean)
+            else:
+                merged[idx] = bean
+        merged.sort(key=lambda bean: bean.get("id", 0))
+        self._cached_beans = merged
+        return merged
+
     async def _on_lan_property(self, data: dict[str, Any]) -> None:
         """Callback invoked when the machine pushes a decrypted datapoint.
 
@@ -1389,6 +1434,11 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     # alone — a LAN monitor byte is not a cloud transition.
                     if self.selected_profile is None:
                         self._auto_profile = _auto_target_from(merged.get("active_profile"), merged.get("profile"))
+            # Issue #114: a pushed bean-slot property is fresher than the
+            # cached ``beans`` list (cloud full refresh only) — apply it now.
+            bean_updates = self._merge_lan_bean_slots(cached)
+            if bean_updates is not None:
+                merged["beans"] = bean_updates
             self.async_set_updated_data(merged)
         else:
             self.async_set_updated_data(self.data if self.data else {})
