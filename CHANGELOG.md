@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+## [1.9.16] — 2026-12-19
+
+### Fixed
+
+- **Eau chaude écoulée deux fois après une seule requête LAN (#139).** Sur
+  PrimaDonna Soul, une seule commande LAN demandant de l'eau chaude pouvait
+  être exécutée deux fois : la machine débitait de l'eau qu'on ne lui avait
+  pas demandé. La détection de la forme de trame repose désormais sur les
+  octets ECAM de la requête, et `brew=True` n'est actif que lorsque la trame
+  porte réellement une boisson. Correction fournie par @atom2558 (ferme #107).
+- **Nettoyage du lint Ruff (#140).** Échappement hexadécimal en minuscules
+  dans la vérification de la commande de boisson (règle W605). Aucun
+  changement de comportement.
+
+### Changed
+
+- **Documentation : cadence des compteurs DL-millcore (#137).** Le push
+  hebdomadaire des compteurs sur DL-millcore est documenté comme partiel —
+  cohérent avec l'âge par compteur introduit en 1.9.15.
+
+
 ## [1.9.15] — 2026-12-14
 
 ### Added
