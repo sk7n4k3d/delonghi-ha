@@ -101,7 +101,7 @@
         "name": "아이스 커피"
       },
       "grounds_count": {
-        "name": "배출된 찌꺼기"
+        "name": "찌꺼기 수 (원시)"
       },
       "grounds_percentage": {
         "name": "찌꺼기 용기"
@@ -149,7 +149,7 @@
         "name": "우유 세척 횟수"
       },
       "beverages_since_descale": {
-        "name": "석회 제거 후 음료"
+        "name": "석회 제거 경고 후 음료"
       },
       "computed_total": {
         "name": "전체 음료 합계"

@@ -101,7 +101,7 @@
         "name": "Iskaffe"
       },
       "grounds_count": {
-        "name": "Grut kastet"
+        "name": "Grutantal (rå)"
       },
       "grounds_percentage": {
         "name": "Grutbeholder"
@@ -149,7 +149,7 @@
         "name": "Melkerengjøringer"
       },
       "beverages_since_descale": {
-        "name": "Drikker siden avkalking"
+        "name": "Drikker siden avkalkingsvarsel"
       },
       "computed_total": {
         "name": "Alle drikker totalt"

@@ -159,6 +159,20 @@ class TestCounterSensorScaling:
         assert sensor.native_value == 0
 
 
+class TestCounterSensorHonestLabels:
+    """Issue #112: d551 has no proven unit, d558 is a descale-warning counter."""
+
+    def test_grounds_count_has_no_unit(self):
+        assert "unit" not in COUNTER_SENSORS["grounds_count"]
+        coord = MagicMock()
+        coord.data = {"counters": {"grounds_count": 0}}
+        sensor = _make_counter_sensor(coord, "grounds_count")
+        assert sensor._attr_native_unit_of_measurement is None
+
+    def test_beverages_since_descale_is_named_as_warning(self):
+        assert COUNTER_SENSORS["beverages_since_descale"]["name"] == "Beverages Since Descale Warning"
+
+
 class TestStatusSensor:
     def _make(self, data=None):
         coord = MagicMock()

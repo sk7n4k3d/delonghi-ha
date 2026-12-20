@@ -101,7 +101,7 @@
         "name": "Iskaffe"
       },
       "grounds_count": {
-        "name": "Grums udkastet"
+        "name": "Grumsantal (rå)"
       },
       "grounds_percentage": {
         "name": "Grumsbeholder"
@@ -149,7 +149,7 @@
         "name": "Mælkerensninger"
       },
       "beverages_since_descale": {
-        "name": "Drikke siden afkalkning"
+        "name": "Drikke siden afkalkningsadvarsel"
       },
       "computed_total": {
         "name": "Alle drikke i alt"

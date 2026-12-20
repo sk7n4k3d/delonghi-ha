@@ -101,7 +101,7 @@
         "name": "IJskoffie"
       },
       "grounds_count": {
-        "name": "Koffiedik uitgeworpen"
+        "name": "Koffiedik aantal (ruw)"
       },
       "grounds_percentage": {
         "name": "Koffiedikbak"
@@ -149,7 +149,7 @@
         "name": "Melkreinigingen"
       },
       "beverages_since_descale": {
-        "name": "Dranken sinds ontkalking"
+        "name": "Dranken sinds ontkalkingswaarschuwing"
       },
       "computed_total": {
         "name": "Totaal alle dranken"

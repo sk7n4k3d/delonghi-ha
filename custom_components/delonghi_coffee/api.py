@@ -1518,8 +1518,8 @@ class DeLonghiApi:
                     note("other_tot_bev_other", "d702_tot_bev_other")
 
         # --- Descale progress (Eletta only — reads d580_service_parameters) ---
-        # PrimaDonna Soul has no d580. Users can watch `beverages_since_descale`
-        # (d558_bev_cnt_desc_on) as a proxy — it's already exposed.
+        # PrimaDonna Soul has no d580 and exposes no descale-progress proxy:
+        # d558 (beverages_since_descale) is a descale-warning counter (#112).
         if "d580_service_parameters" in props:
             val = props["d580_service_parameters"].get("value")
             if val and isinstance(val, str) and val.startswith("{"):

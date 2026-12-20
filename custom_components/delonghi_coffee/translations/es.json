@@ -101,7 +101,7 @@
         "name": "Café con hielo"
       },
       "grounds_count": {
-        "name": "Borras expulsadas"
+        "name": "Recuento de borras (bruto)"
       },
       "grounds_percentage": {
         "name": "Contenedor de borras"
@@ -149,7 +149,7 @@
         "name": "Limpiezas de leche"
       },
       "beverages_since_descale": {
-        "name": "Bebidas desde descalcificación"
+        "name": "Bebidas desde advertencia de descalcificación"
       },
       "computed_total": {
         "name": "Total de todas las bebidas"

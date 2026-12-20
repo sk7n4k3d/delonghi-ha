@@ -101,7 +101,7 @@
         "name": "Caffè freddo"
       },
       "grounds_count": {
-        "name": "Fondi espulsi"
+        "name": "Conteggio fondi (grezzo)"
       },
       "grounds_percentage": {
         "name": "Contenitore fondi"
@@ -149,7 +149,7 @@
         "name": "Pulizie latte"
       },
       "beverages_since_descale": {
-        "name": "Bevande dalla decalcificazione"
+        "name": "Bevande dall'avviso di decalcificazione"
       },
       "computed_total": {
         "name": "Totale di tutte le bevande"

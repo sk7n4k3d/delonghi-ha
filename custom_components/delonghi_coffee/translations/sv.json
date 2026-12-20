@@ -101,7 +101,7 @@
         "name": "Iskaffe"
       },
       "grounds_count": {
-        "name": "Sump utmatad"
+        "name": "Sumpantal (rå)"
       },
       "grounds_percentage": {
         "name": "Sumpbehållare"
@@ -149,7 +149,7 @@
         "name": "Mjölkrengöringar"
       },
       "beverages_since_descale": {
-        "name": "Drycker sedan avkalkning"
+        "name": "Drycker sedan avkalkningsvarning"
       },
       "computed_total": {
         "name": "Alla drycker totalt"
