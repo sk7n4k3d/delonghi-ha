@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), version
 
 ## [Unreleased]
 
+### Changed
+
+- **Compteurs d551 et d558 : libellés alignés sur ce qui est prouvé (#112).**
+  `d558_bev_cnt_desc_on` n'est pas un compteur de boissons depuis le
+  détartrage : il suit l'alerte de détartrage (sur l'Eletta Explore, +45
+  boissons sans faire bouger la valeur). Le capteur s'affiche désormais
+  « Beverages Since Descale Warning » et n'est plus présenté comme un proxy de
+  progression du détartrage. `d551_cnt_coffee_fondi` perd l'unité « pucks »,
+  non établie, et s'affiche « Grounds Count (raw) ». Les clés internes
+  (`grounds_count`, `beverages_since_descale`) restent inchangées pour ne pas
+  casser les entités et automatisations existantes. `cappuccino_mix` (d717)
+  n'est pas modifié en attendant le dump d7xx.
+
 ## [1.9.17] — 2026-12-19
 
 ### Fixed

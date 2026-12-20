@@ -101,7 +101,7 @@
         "name": "Café gelado"
       },
       "grounds_count": {
-        "name": "Borras ejetadas"
+        "name": "Contagem de borras (bruto)"
       },
       "grounds_percentage": {
         "name": "Contentor de borras"
@@ -149,7 +149,7 @@
         "name": "Limpezas de leite"
       },
       "beverages_since_descale": {
-        "name": "Bebidas desde descalcificação"
+        "name": "Bebidas desde aviso de descalcificação"
       },
       "computed_total": {
         "name": "Total de todas as bebidas"

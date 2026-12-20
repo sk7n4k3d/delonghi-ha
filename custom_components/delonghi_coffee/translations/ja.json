@@ -101,7 +101,7 @@
         "name": "アイスコーヒー"
       },
       "grounds_count": {
-        "name": "排出済みコーヒーかす"
+        "name": "コーヒーかす数（生値）"
       },
       "grounds_percentage": {
         "name": "かす容器"
@@ -149,7 +149,7 @@
         "name": "ミルク洗浄回数"
       },
       "beverages_since_descale": {
-        "name": "除石灰からの飲料数"
+        "name": "除石灰警告以降の飲料数"
       },
       "computed_total": {
         "name": "全飲料合計"

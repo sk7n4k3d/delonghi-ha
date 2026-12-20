@@ -150,7 +150,7 @@
         "name": "Bean Profile 6 Uses"
       },
       "grounds_count": {
-        "name": "Grounds Ejected"
+        "name": "Grounds Count (raw)"
       },
       "grounds_percentage": {
         "name": "Grounds Container"
@@ -198,7 +198,7 @@
         "name": "Milk Cleans"
       },
       "beverages_since_descale": {
-        "name": "Beverages Since Descale"
+        "name": "Beverages Since Descale Warning"
       },
       "computed_total": {
         "name": "Total All Beverages"

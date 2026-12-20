@@ -200,3 +200,11 @@ def test_china_region_not_supported_error_references_doc():
     message = en["config"]["error"]["china_region_not_supported"]
     assert "china-region-limitation.md" in message
     assert "#138" in message
+
+
+def test_issue112_counter_labels_are_honest():
+    """Issue #112: d558 is a warning counter; d551 is exposed raw."""
+    en = json.loads((TRANSLATIONS_DIR / "en.json").read_text(encoding="utf-8"))
+    sensors = en["entity"]["sensor"]
+    assert sensors["beverages_since_descale"]["name"] == "Beverages Since Descale Warning"
+    assert sensors["grounds_count"]["name"] == "Grounds Count (raw)"

@@ -140,7 +140,7 @@
         "name": "Utilisations profil grain 6"
       },
       "grounds_count": {
-        "name": "Marcs éjectés"
+        "name": "Compteur de marc (brut)"
       },
       "grounds_percentage": {
         "name": "Bac à marc"
@@ -188,7 +188,7 @@
         "name": "Nettoyages lait"
       },
       "beverages_since_descale": {
-        "name": "Boissons depuis détartrage"
+        "name": "Boissons depuis alerte détartrage"
       },
       "computed_total": {
         "name": "Total toutes boissons"

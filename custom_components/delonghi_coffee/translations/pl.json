@@ -101,7 +101,7 @@
         "name": "Kawa na lodzie"
       },
       "grounds_count": {
-        "name": "Fusy wyrzucone"
+        "name": "Liczba fusów (surowa)"
       },
       "grounds_percentage": {
         "name": "Pojemnik na fusy"
@@ -149,7 +149,7 @@
         "name": "Czyszczenia mleka"
       },
       "beverages_since_descale": {
-        "name": "Napoje od odkamieniania"
+        "name": "Napoje od ostrzeżenia o odkamienianiu"
       },
       "computed_total": {
         "name": "Łącznie wszystkich napojów"

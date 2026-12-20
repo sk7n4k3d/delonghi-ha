@@ -347,8 +347,8 @@ set_baseline_from_screen:
           step: 1
           unit_of_measurement: times
     beverages_since_descale:
-      name: Boissons depuis détartrage
-      description: Useful after a descale cycle the cloud didn't see.
+      name: Boissons depuis alerte détartrage
+      description: Compteur d'alerte détartrage (d558), pas une progression de détartrage.
       selector:
         number:
           min: 0
@@ -356,13 +356,12 @@ set_baseline_from_screen:
           step: 1
           unit_of_measurement: cups
     grounds_count:
-      name: Marcs éjectés
+      name: Compteur de marc (brut)
       selector:
         number:
           min: 0
           max: 100000
           step: 1
-          unit_of_measurement: pucks
     total_water_liters:
       name: Tot. litres eau
       description: Litres on screen. Stored internally as ml.

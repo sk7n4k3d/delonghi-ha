@@ -101,7 +101,7 @@
         "name": "Eiskaffee"
       },
       "grounds_count": {
-        "name": "Trester ausgeworfen"
+        "name": "Tresteranzahl (roh)"
       },
       "grounds_percentage": {
         "name": "Tresterbehälter"
@@ -149,7 +149,7 @@
         "name": "Milchreinigungen"
       },
       "beverages_since_descale": {
-        "name": "Getränke seit Entkalkung"
+        "name": "Getränke seit Entkalkungswarnung"
       },
       "computed_total": {
         "name": "Alle Getränke gesamt"

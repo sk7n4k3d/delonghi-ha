@@ -77,7 +77,7 @@ COUNTER_SENSORS: dict[str, dict[str, Any]] = {
     "beverages_aborted": {"name": "Aborted Brews", "icon": "mdi:cancel", "unit": "times"},
     "beverages_doubled": {"name": "Double Shots", "icon": "mdi:multiplication", "unit": "times"},
     # Maintenance
-    "grounds_count": {"name": "Grounds Ejected", "icon": "mdi:delete-variant", "unit": "pucks"},
+    "grounds_count": {"name": "Grounds Count (raw)", "icon": "mdi:delete-variant"},
     "grounds_percentage": {"name": "Grounds Container", "icon": "mdi:delete-variant", "unit": "%"},
     "descale_count": {"name": "Descales Done", "icon": "mdi:water-check", "unit": "times"},
     "descale_progress": {"name": "Descale Progress", "icon": "mdi:water-alert", "unit": "%"},
@@ -90,7 +90,11 @@ COUNTER_SENSORS: dict[str, dict[str, Any]] = {
     "total_bw_beverages": {"name": "Total Black+White Beverages", "icon": "mdi:coffee", "unit": "cups"},
     "total_water_beverages": {"name": "Total Water Beverages", "icon": "mdi:water", "unit": "cups"},
     "milk_clean_count": {"name": "Milk Cleans", "icon": "mdi:spray-bottle", "unit": "times"},
-    "beverages_since_descale": {"name": "Beverages Since Descale", "icon": "mdi:counter", "unit": "cups"},
+    "beverages_since_descale": {
+        "name": "Beverages Since Descale Warning",
+        "icon": "mdi:counter",
+        "unit": "cups",
+    },
     # Bean system usage (PrimaDonna Soul, d721-d726)
     "bean_system_1_uses": {"name": "Bean Profile 1 Uses", "icon": "mdi:seed-outline", "unit": "cups"},
     "bean_system_2_uses": {"name": "Bean Profile 2 Uses", "icon": "mdi:seed-outline", "unit": "cups"},
@@ -364,7 +368,7 @@ class DeLonghiCounterSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity
         self._attr_has_entity_name = True
         self._attr_translation_key = counter_key
         self._attr_icon = meta["icon"]
-        self._attr_native_unit_of_measurement = meta["unit"]
+        self._attr_native_unit_of_measurement = meta.get("unit")
         self._attr_device_info = _device_info(dsn, model, device_name, sw_version)
         if self._scale:
             self._attr_suggested_display_precision = 1
