@@ -3,7 +3,7 @@
 All notable changes to this integration are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.9.18] — 2026-12-21
 
 ### Changed
 
