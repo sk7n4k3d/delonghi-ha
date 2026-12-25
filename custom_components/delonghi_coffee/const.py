@@ -161,11 +161,24 @@ PROFILE_TRACK_GRACE_SECONDS: Final = 90.0
 # datapoint handler, audit 2026-10-03): the old 30s window was shorter than
 # the natural gap between pushes, so the monitor overlay flickered on/off
 # between polls and machine_state flip-flopped Ready↔Off every cycle
-# (issue #50). 120s absorbs the observed gap while still detecting a
+# (issue #50). 120s still proved shorter than the machine's own command
+# poll cadence: on the reporter's ECAM610.75, 97.5% of poll intervals were
+# 198-222s (issue #148), so every cycle crossed the stale threshold, the
+# session was torn down and re-registered every ~140s (120s + one 20s
+# tick), and eventually the module kept handshaking without ever polling
+# or pushing again — 546 handshakes over ~35h. 300s sits above the
+# observed poll cadence with margin while still bounding how long a
 # silently-dropped device (WiFi reassociation, reboot, firmware falling
-# back to cloud-only) soon enough that commands do not sit on a dead
-# session for long (issue #23 candidate root cause).
-LAN_SESSION_STALE_SECONDS: Final = 120.0
+# back to cloud-only) can hold a trusted session (issue #23).
+LAN_SESSION_STALE_SECONDS: Final = 300.0
+
+# How long a LAN-pushed monitor frame may be served as current state
+# (issue #148). The sticky overlay bridges push gaps so machine_state
+# does not flicker (issue #50), but it must expire: a handshake alone
+# proves the module is reachable, not that the cached frame is fresh.
+# Aligned with MONITOR_STALE_TIMEOUT, after which the cloud path already
+# treats an unchanged monitor as unreliable and suppresses its alarms.
+LAN_MONITOR_MAX_AGE_SECONDS: Final = 2700.0
 
 # How often the LAN session job nudges the module: PUT keep-alive while a
 # session is alive, POST re-open while it is not. The official Coffee Link
