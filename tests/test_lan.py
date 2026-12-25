@@ -604,6 +604,24 @@ class TestCoordinatorLanPropertyCallback:
         assert coord._lan_properties["d302_monitor"] == "AAA="
         assert coord._lan_properties["d701_tot_bev_b"] == 42
 
+    def test_command_echo_is_not_cached(self) -> None:
+        """Issue #115: inbound data_request echoes are dropped, not cached."""
+        coord = _make_coordinator()
+        coord.data = {"status": "RUN"}
+        data = {
+            "properties": [
+                {"property": {"name": "data_request", "value": "stale-brew-command"}},
+                {"property": {"name": "app_data_request", "value": "stale-brew-command"}},
+                {"property": {"name": "d701_tot_bev_b", "value": 42}},
+            ],
+        }
+
+        asyncio.run(coord._on_lan_property(data))
+
+        assert "data_request" not in coord._lan_properties
+        assert "app_data_request" not in coord._lan_properties
+        assert coord._lan_properties["d701_tot_bev_b"] == 42
+
 
 class TestCoordinatorSendCommandLan:
     """Verify send_command_lan enqueues via LAN when session active."""
