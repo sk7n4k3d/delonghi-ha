@@ -1,6 +1,7 @@
 """Regression coverage for non-idempotent LAN command shapes."""
 
 import asyncio
+from time import monotonic
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -23,6 +24,8 @@ async def _setup():
     server.enqueue_command = AsyncMock(side_effect=lambda _payload, **kw: kw.get("fetched", asyncio.Event()))
     coord._lan_server = server
     coord._lan_properties = {"d302_monitor": LAN_READY, "data_response": "previous"}
+    # Simulate a frame actually pushed by the machine (#148 stamps pushes).
+    coord._lan_monitor_received_at = monotonic()
     parsed = api.parse_monitor_value(LAN_READY)
     coord.data = {"machine_state": "Ready", "monitor_raw": parsed["monitor_raw"]}
     coord._shape_ack_timeout = 0.012
