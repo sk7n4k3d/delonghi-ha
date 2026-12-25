@@ -118,6 +118,7 @@ def _lan_monitor_coord(frame_b64: str, alive: bool = True):
     api.parse_monitor_value = DeLonghiApi.parse_monitor_value
     coord._lan_server = _make_lan_server(alive)
     coord._lan_properties = {"d302_monitor": frame_b64}
+    coord._lan_monitor_received_at = now
     return coord, api
 
 
@@ -1511,6 +1512,35 @@ class TestLanMonitorOverlay:
         assert result["machine_state"] == "Off"
         assert result["monitor_source"] == "cloud"
 
+    def test_cached_lan_monitor_expires_despite_live_handshakes(self):
+        """#148: handshakes keep the session "alive" but must not refresh
+        a monitor frame pushed hours ago — cloud rules apply again."""
+        coord, api = _lan_monitor_coord(LAN_READY)
+        self._cloud_stale(api)
+        coord._lan_monitor_received_at = monotonic() - (coord_mod.LAN_MONITOR_MAX_AGE_SECONDS + 60)
+        result = _run(coord._async_update_data())
+        assert result["machine_state"] == "Off"
+        assert result["monitor_source"] == "cloud"
+
+    def test_sticky_overlay_expires(self):
+        """#148: the sticky bridge is bounded; after the max age the
+        frozen cloud value (and its alarm suppression) wins again."""
+        coord, api = _lan_monitor_coord(LAN_READY)
+        self._cloud_stale(api)
+        assert _run(coord._async_update_data())["machine_state"] == "Ready"
+        coord._lan_server.is_session_alive = MagicMock(return_value=False)
+        coord._lan_sticky_at = monotonic() - (coord_mod.LAN_MONITOR_MAX_AGE_SECONDS + 60)
+        coord._lan_monitor_received_at = coord._lan_sticky_at
+        result = _run(coord._async_update_data())
+        assert result["machine_state"] == "Off"
+        assert result["monitor_source"] == "cloud"
+        assert coord._lan_sticky is None
+
+    def test_lan_stale_threshold_above_observed_poll_cadence(self):
+        """#148: ECAM610.75 polls commands every 198-222s; the stale
+        threshold must sit above that or every cycle re-registers."""
+        assert coord_mod.LAN_SESSION_STALE_SECONDS > 222
+
     def test_sticky_overlay_superseded_by_newer_push(self):
         """A newer LAN frame replaces the sticky one (Ready → Brewing)."""
         coord, api = _lan_monitor_coord(LAN_READY)
@@ -1666,6 +1696,7 @@ class TestBrewDelivery:
         coord._lan_server = _make_lan_server(True)
         coord.api.parse_monitor_value = DeLonghiApi.parse_monitor_value
         coord._lan_properties = {"d302_monitor": LAN_READY}
+        coord._lan_monitor_received_at = monotonic()
         coord.api.get_status.return_value = {"status": "RUN", "machine_state": "Off", "alarms": []}
         _run(coord.async_brew("espresso", 2))
         passed_status = api.build_brew_command.call_args.args[3]

@@ -28,6 +28,7 @@ from .const import (
     DOMAIN,
     FULL_REFRESH_INTERVAL,
     LAN_KEEPALIVE_SECONDS,
+    LAN_MONITOR_MAX_AGE_SECONDS,
     LAN_SESSION_STALE_SECONDS,
     MONITOR_STALE_TIMEOUT,
     MQTT_KEEPALIVE_INTERVAL,
@@ -197,6 +198,10 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._lan_sticky: dict[str, Any] | None = None
         self._lan_sticky_at: float = 0.0  # monotonic() of the last LAN application
         self._lan_sticky_cloud_raw: str | None = None  # None = cloud raw not observed yet
+        # monotonic() of the last monitor frame actually pushed by the
+        # machine (issue #148). A handshake must never refresh this: only
+        # a decrypted monitor datapoint proves the cached frame is fresh.
+        self._lan_monitor_received_at: float | None = None
         self._last_cloud_monitor_raw: str | None = None  # raw from get_status, pre-overlay
         # Issue #46 — pause before the single retry of a failed cloud fetch.
         # Instance attribute (not just the module constant) so tests can
@@ -375,6 +380,12 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             if not server.is_session_alive(LAN_SESSION_STALE_SECONDS):
                 return None
+            received_at = self._lan_monitor_received_at
+            if received_at is None or monotonic() - received_at > LAN_MONITOR_MAX_AGE_SECONDS:
+                # Cached frame too old (or never timestamped): a live
+                # handshake does not make it fresh (issue #148 — the same
+                # frame was re-served as current LAN state for ~35h).
+                return None
             for name in LAN_MONITOR_PROPERTIES:
                 value = self._lan_properties.get(name)
                 if not value:
@@ -417,10 +428,21 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         overlay = self._lan_monitor_status()
         if overlay:
             self._lan_sticky = overlay
-            self._lan_sticky_at = monotonic()
+            # Age is anchored to the push, never to this re-application.
+            self._lan_sticky_at = self._lan_monitor_received_at or monotonic()
             self._lan_sticky_cloud_raw = cloud_raw
             return self._merge_lan_overlay(status, overlay)
         sticky = self._lan_sticky
+        if sticky is not None and monotonic() - self._lan_sticky_at > LAN_MONITOR_MAX_AGE_SECONDS:
+            # Expired (issue #148): drop it so the cloud staleness rules
+            # (alarm suppression, monitor_stale) apply again instead of a
+            # days-old frame masquerading as live LAN truth.
+            _LAN_LOGGER.warning(
+                "LAN monitor frame is %.0f min old with no fresh push — dropping sticky overlay",
+                (monotonic() - self._lan_sticky_at) / 60,
+            )
+            self._lan_sticky = None
+            sticky = None
         if sticky is not None and (self._lan_sticky_cloud_raw is None or cloud_raw == self._lan_sticky_cloud_raw):
             # Session stale but the cloud has not moved since the last LAN
             # frame was applied: frozen cache, keep the LAN truth. A None
@@ -1262,7 +1284,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         State machine (mirrors the official app and cremalink's nudger):
           no session            -> POST (open; retried every tick until handshake)
           live session          -> PUT  (keep-alive, notify=pending commands)
-          stale session (>120s) -> reset + POST on next tick — never PUT
+          stale session -> reset + POST on next tick — never PUT
                                    after dropping our keys (hollow session)
         """
         server = self._lan_server
@@ -1395,6 +1417,15 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # poll, which on DL-millcore would keep showing the frozen value
             # (issue #50: power-on via HA left the machine "Off" until the
             # Coffee Link app was opened).
+            # Stamp the frame's arrival (issue #148) — only a parseable
+            # monitor datapoint counts, and only this stamp may age it.
+            for name, value in cached:
+                if name in LAN_MONITOR_PROPERTIES and value:
+                    try:
+                        if self.api.parse_monitor_value(value):
+                            self._lan_monitor_received_at = monotonic()
+                    except Exception:  # noqa: BLE001 — diagnostics must not break pushes
+                        pass
             pushed_monitor = any(name in LAN_MONITOR_PROPERTIES for name, _ in cached)
             if pushed_monitor:
                 before = merged.get("machine_state")
@@ -1416,7 +1447,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     # stale keeps this state instead of flickering back to
                     # the frozen cloud value (issue #50).
                     self._lan_sticky = overlay
-                    self._lan_sticky_at = monotonic()
+                    self._lan_sticky_at = self._lan_monitor_received_at or monotonic()
                     self._lan_sticky_cloud_raw = self._last_cloud_monitor_raw
                     if overlay.get("monitor_raw"):
                         # Keep the staleness bookkeeping aligned with the
