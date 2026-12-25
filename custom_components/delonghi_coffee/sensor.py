@@ -616,6 +616,9 @@ class DeLonghiProfileSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity
             # Surface the monitor byte too so debug can see when cloud / monitor
             # diverge (a non-issue normally, but useful for support reports).
             "monitor_profile_id": self.coordinator.data.get("profile", 0),
+            # Issue #146: on 0x75 frames the monitor byte is the attached
+            # accessory, not a profile — surface it under its real name.
+            "monitor_accessory_id": self.coordinator.data.get("accessory"),
         }
         for pid, pdata in profiles.items():
             attrs[f"profile_{pid}_name"] = pdata.get("name", "")

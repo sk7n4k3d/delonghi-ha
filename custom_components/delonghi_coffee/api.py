@@ -1110,6 +1110,23 @@ class DeLonghiApi:
         """Send a brew command."""
         return self.send_command(dsn, recipe_ecam)
 
+    @staticmethod
+    def _active_profile_from_d286(raw: bytes) -> int | None:
+        """Decode the active profile slot (1-5) from a d286 payload.
+
+        Issue #146 (Eletta Explore ECAM450.65.S, measured frame by frame):
+        on the full-length payload the active slot is ``raw[9]``, zero-based
+        (0=slot 1 … 4=slot 5), while ``raw[4]`` stays constant at 3 whatever
+        profile is selected on the touchscreen — reading it always reported
+        "profile 3". Short/legacy payloads that do not reach byte 9 keep the
+        historical ``raw[4]`` reading when it holds a plausible slot.
+        """
+        if len(raw) > 9 and 0 <= raw[9] <= 4:
+            return raw[9] + 1
+        if len(raw) > 4 and 1 <= raw[4] <= 5:
+            return raw[4]
+        return None
+
     def get_status(self, dsn: str) -> dict[str, Any]:
         """Get machine status from monitor property (MonitorDataV2 format)."""
         result: dict[str, Any] = {
@@ -1138,9 +1155,9 @@ class DeLonghiApi:
             d286 = props.get("d286_mach_sett_profile", {}).get("value")
             if d286:
                 try:
-                    raw = base64.b64decode(d286)
-                    if len(raw) > 4:
-                        result["active_profile"] = raw[4]
+                    active = self._active_profile_from_d286(base64.b64decode(d286))
+                    if active is not None:
+                        result["active_profile"] = active
                 except (ValueError, IndexError):
                     pass
 
@@ -1184,10 +1201,22 @@ class DeLonghiApi:
     def _parse_monitor_v2(raw: bytes) -> dict[str, Any]:
         """Parse MonitorDataV2 binary data.
 
-        Byte layout (type 2, Striker/Eletta Explore):
-        [0-3]  Header (0xD0, len, cmd, flags)
+        Byte layout — the header command byte [2] selects the family:
+
+        0x75 frames (Striker/Eletta Explore, issue #146 measurements):
+        [0-3]  Header (0xD0, len, 0x75, flags)
+        [4]    Attached accessory (0=nothing, 1=hot water spout,
+               2=hot milk carafe, 4=milk carafe in Clean position,
+               6=cold milk carafe) — NOT a profile
+        [5-6]  Switch bits ([5] bit 3 = drip tray removed, bit 4 = water
+               tank removed; the alarm word does not carry the tray)
+
+        0xA4 frames (millcore family, layout as historically decoded):
+        [0-3]  Header (0xD0, len, 0xA4, flags)
         [4]    Active profile
         [5-6]  Accessory/switch bits
+
+        Common to both:
         [7]    Alarm byte 0 (bits 0-7)
         [8]    Alarm byte 1 (bits 8-15)
         [9]    Machine state (0=off, 6=heating, 7=ready, 3=brewing)
@@ -1212,7 +1241,16 @@ class DeLonghiApi:
             return result
 
         _LOGGER.debug("Monitor raw: %s", raw.hex())
-        result["profile"] = raw[4]
+        if raw[2] == 0x75:
+            # Issue #146: on 0x75 frames byte [4] is the attached accessory,
+            # not a profile — exposing it as ``profile`` made the coordinator
+            # fallback report e.g. "profile 1" whenever the hot water spout
+            # was attached. No profile is known from this frame: keep 0 so
+            # the cloud d286 value stays the only source.
+            result["accessory"] = raw[4]
+            result["profile"] = 0
+        else:
+            result["profile"] = raw[4]
 
         # Machine state
         state_val = raw[9]
@@ -1225,6 +1263,12 @@ class DeLonghiApi:
 
         # 32-bit alarm word from 4 bytes
         alarm_word = (raw[7] & 0xFF) | ((raw[8] & 0xFF) << 8) | ((raw[12] & 0xFF) << 16) | ((raw[13] & 0xFF) << 24)
+
+        if raw[2] == 0x75 and raw[5] & 0x08:
+            # Issue #146: a removed drip tray only shows up as switch bit 3
+            # of byte [5] on 0x75 frames; the alarm word itself stays clear,
+            # so "Drip Tray Missing" (bit 11) never fired. Synthesise it.
+            alarm_word |= 1 << 11
 
         active_alarms: list[dict[str, Any]] = []
         for bit, meta in ALARMS.items():
@@ -2155,7 +2199,18 @@ class DeLonghiApi:
             if monitor_raw:
                 try:
                     raw = bytes.fromhex(monitor_raw)
-                    current_acc = raw[5] if len(raw) > 5 else 0
+                    # Issue #146: the accessory sits at byte [4] on 0x75
+                    # (Striker/Eletta) frames — byte [5] there is switch
+                    # bits, 0 with either carafe attached, which refused
+                    # every milk drink. Other families keep byte [5].
+                    is_0x75 = len(raw) > 2 and raw[2] == 0x75
+                    acc_index = 4 if is_0x75 else 5
+                    current_acc = raw[acc_index] if len(raw) > acc_index else 0
+                    if is_0x75 and current_acc == 4:
+                        raise DeLonghiApiError(
+                            f"Cannot brew {beverage_key}: milk carafe in clean position "
+                            "(turn the carafe dial back to a milk position)"
+                        )
                     if current_acc < 2:
                         acc_names = {0: "nothing", 1: "hot water spout"}
                         raise DeLonghiApiError(
@@ -2361,6 +2416,11 @@ class DeLonghiApi:
                         if offset + 20 <= len(data):
                             name = _decode_utf16(data[offset : offset + 20])
                             icon = data[offset + 20] if offset + 20 < len(data) else 0
+                            if icon == 0xFF:
+                                # Issue #146: deleted slot — the name lingers
+                                # in d051 but the icon byte is 0xFF; do not
+                                # offer the profile in the select.
+                                continue
                             profiles[i + 1] = {
                                 "name": name,
                                 "color": colors.get(icon // 3, "unknown"),
@@ -2380,12 +2440,16 @@ class DeLonghiApi:
                     if len(data) >= 20:
                         name = _decode_utf16(data[:20])
                         icon = data[20] if len(data) > 20 else 0
-                        profiles[4] = {
-                            "name": name,
-                            "color": colors.get(icon // 3, "unknown"),
-                            "figure": figures.get(icon % 3, "unknown"),
-                            "icon_id": icon,
-                        }
+                        if icon == 0xFF:
+                            # Deleted slot, same 0xFF marker as d051 (#146).
+                            profiles.pop(4, None)
+                        else:
+                            profiles[4] = {
+                                "name": name,
+                                "color": colors.get(icon // 3, "unknown"),
+                                "figure": figures.get(icon % 3, "unknown"),
+                                "icon_id": icon,
+                            }
                 except (ValueError, UnicodeDecodeError):
                     pass
 
@@ -2393,12 +2457,8 @@ class DeLonghiApi:
         if "d286_mach_sett_profile" in props:
             val = props["d286_mach_sett_profile"].get("value")
             if val:
-                try:
-                    raw = base64.b64decode(val)
-                    if len(raw) > 4 and 1 <= raw[4] <= 5:
-                        active = raw[4]
-                except (ValueError, IndexError):
-                    pass
+                with contextlib.suppress(ValueError, IndexError):
+                    active = self._active_profile_from_d286(base64.b64decode(val))
 
         return {"active": active, "profiles": profiles}
 
