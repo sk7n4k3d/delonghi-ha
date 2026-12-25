@@ -46,6 +46,15 @@ _LOGGER = get_logger(__name__)
 # and the machine pushes the same names on the LAN socket.
 LAN_MONITOR_PROPERTIES: tuple[str, ...] = ("d302_monitor_machine", "d302_monitor")
 
+# Issue #115: command properties are outbound-only. DL-millcore firmware
+# echoes the last accepted command back as an incoming datapoint
+# (``echo=true``) for hours — up to 24 h in field logs, over a thousand
+# echoes of one brew command. Nothing consumes a cached command, so
+# caching it only exposes a stale command as if it were state and logs
+# every echo at INFO. Inbound command echoes are dropped, never cached
+# and never re-queued.
+LAN_COMMAND_PROPERTIES: frozenset[str] = frozenset({"data_request", "app_data_request"})
+
 # Issue #114: the bean-slot properties api.parse_bean_systems reads
 # (``d250_beansystem_0`` … ``d256_beansystem_6``). A LAN push of one of these
 # is the machine's freshest word about that slot, so it can refresh the Bean
@@ -1407,6 +1416,16 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             p = entry.get("property") if isinstance(entry.get("property"), dict) else entry
             if isinstance(p, dict) and p.get("name"):
                 cached.append((p["name"], p.get("value")))
+
+        # Stale command echoes (issue #115): outbound-only properties
+        # coming back inbound. Drop them before anything else — do not
+        # cache, do not log at INFO, and above all do not re-queue.
+        if any(name in LAN_COMMAND_PROPERTIES for name, _ in cached):
+            _LAN_LOGGER.debug(
+                "LAN command echo ignored: %s",
+                [name for name, _ in cached if name in LAN_COMMAND_PROPERTIES],
+            )
+            cached = [(name, value) for name, value in cached if name not in LAN_COMMAND_PROPERTIES]
 
         for name, value in cached:
             self._observe_brew_receipt(name, value)
