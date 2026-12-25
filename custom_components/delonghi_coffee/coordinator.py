@@ -70,6 +70,8 @@ _LAN_MONITOR_STATUS_KEYS: tuple[str, ...] = (
     "alarms",
     "alarm_word",
     "profile",
+    # Issue #146: attached accessory decoded from 0x75 frames.
+    "accessory",
     "monitor_raw",
     # Issue #47: a frame the machine pushed itself carries its own clock, and
     # it must win over whatever the cloud cache says — the LAN is the fresher
@@ -465,7 +467,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             merged["monitor_action"] = overlay["action"]
         if "progress" in overlay:
             merged["monitor_progress"] = overlay["progress"]
-        for key in ("alarms", "alarm_word", "profile", "monitor_raw"):
+        for key in ("alarms", "alarm_word", "profile", "accessory", "monitor_raw"):
             if key in overlay:
                 merged[key] = overlay[key]
         # Issue #47: the switch's power-on confirmation reads the embedded
@@ -1144,6 +1146,9 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "monitor_raw": status.get("monitor_raw"),
                 "monitor_ts": status.get("monitor_ts"),
                 "profile": status.get("profile", 0),
+                # Issue #146: attached accessory from 0x75 monitor frames
+                # (None on other families, which do not decode one).
+                "accessory": status.get("accessory"),
                 "counters": counters,
                 "counters_updated_at": counters_updated_at,
                 "beverages": self.beverages,

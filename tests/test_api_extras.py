@@ -485,6 +485,44 @@ class TestPreBrewAccessoryCheck:
         with patch.object(api, "get_status", return_value=status):
             api._pre_brew_check("DSN", recipe, "cappuccino")  # should not raise
 
+    # Issue #146 — 0x75 (Striker/Eletta) frames carry the accessory at
+    # byte [4]; byte [5] is switch bits (0 with either carafe attached),
+    # which used to refuse every milk drink. Real ECAM450.65.S frames.
+    _RECIPE_MILK = bytes([0xD0, 0x0C, 0xA6, 0xF0, 0x01, 0x07, 28, 2, 8, 3, 0x00, 0x00])
+    _FRAMES_0X75 = {
+        "nothing": "d012750f00000004000700000100000000d1c76aa2bf06",
+        "hot_water_spout": "d012750f0101000400070000010000000097d16aa2dee2",
+        "hot_milk_carafe": "d012750f0200010400070000010000000083486aa2dcae",
+        "cold_milk_carafe": "d012750f06000804000700000100000000fc226aa2de4d",
+        # Hot carafe frame with accessory byte [4]=4: carafe dial in the
+        # Clean position (observed via HA history, issue #146 comment).
+        "carafe_clean": "d012750f0400010400070000010000000083486aa2dcae",
+    }
+
+    def _check_0x75(self, frame: str):
+        api = _make_api()
+        status = {"machine_state": "Ready", "alarms": [], "monitor_raw": frame}
+        with patch.object(api, "get_status", return_value=status):
+            api._pre_brew_check("DSN", self._RECIPE_MILK, "cappuccino")
+
+    def test_0x75_hot_milk_carafe_passes(self):
+        self._check_0x75(self._FRAMES_0X75["hot_milk_carafe"])  # should not raise
+
+    def test_0x75_cold_milk_carafe_passes(self):
+        self._check_0x75(self._FRAMES_0X75["cold_milk_carafe"])  # should not raise
+
+    def test_0x75_nothing_attached_blocks(self):
+        with pytest.raises(DeLonghiApiError, match=r"milk module required \(current: nothing\)"):
+            self._check_0x75(self._FRAMES_0X75["nothing"])
+
+    def test_0x75_hot_water_spout_blocks(self):
+        with pytest.raises(DeLonghiApiError, match=r"milk module required \(current: hot water spout\)"):
+            self._check_0x75(self._FRAMES_0X75["hot_water_spout"])
+
+    def test_0x75_carafe_in_clean_position_blocks(self):
+        with pytest.raises(DeLonghiApiError, match="milk carafe in clean position"):
+            self._check_0x75(self._FRAMES_0X75["carafe_clean"])
+
     def test_accessory_check_swallows_hex_error(self):
         """Malformed monitor_raw is tolerated (ValueError caught)."""
         api = _make_api()

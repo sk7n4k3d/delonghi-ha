@@ -116,6 +116,69 @@ class TestMonitorV2:
         assert [a["name"] for a in result["alarms"]] == ["Cleaning Needed"]
 
 
+class TestMonitor0x75Issue146:
+    """Issue #146 — on 0x75 (Striker/Eletta Explore) frames byte [4] is the
+    attached accessory and byte [5] is switch bits, not profile/accessory.
+
+    Frames are the reporter's real ECAM450.65.S captures, one change at a
+    time.
+    """
+
+    FRAMES = {
+        "nothing": ("d012750f00000004000700000100000000d1c76aa2bf06", 0),
+        "hot_water_spout": ("d012750f0101000400070000010000000097d16aa2dee2", 1),
+        "hot_milk_carafe": ("d012750f0200010400070000010000000083486aa2dcae", 2),
+        "cold_milk_carafe": ("d012750f06000804000700000100000000fc226aa2de4d", 6),
+        "drip_tray_removed": ("d012750f00080004000700000100000000ca6f6aa2c1dd", 0),
+        "water_tank_removed": ("d012750f00100004200700000100000000416b6aa2c186", 0),
+    }
+
+    def _parse(self, hex_str: str) -> dict:
+        return DeLonghiApi._parse_monitor_v2(bytes.fromhex(hex_str))
+
+    def test_accessory_at_byte4_and_no_profile(self):
+        for label, (frame, accessory) in self.FRAMES.items():
+            result = self._parse(frame)
+            assert result["accessory"] == accessory, label
+            # The accessory must never masquerade as a profile (the old
+            # "profile 1" while the hot water spout was attached).
+            assert result["profile"] == 0, label
+            assert result["machine_state"] == "Ready", label
+
+    def test_drip_tray_removed_raises_alarm(self):
+        """Switch bit raw[5]&0x08 synthesises Drip Tray Missing (bit 11);
+        the alarm word itself does not carry it on 0x75 frames."""
+        result = self._parse(self.FRAMES["drip_tray_removed"][0])
+        assert result["alarm_word"] & (1 << 11)
+        assert "Drip Tray Missing" in [a["name"] for a in result["alarms"]]
+
+    def test_no_drip_tray_alarm_when_tray_present(self):
+        for label in ("nothing", "hot_water_spout", "hot_milk_carafe", "cold_milk_carafe"):
+            result = self._parse(self.FRAMES[label][0])
+            assert not result["alarm_word"] & (1 << 11), label
+            assert "Drip Tray Missing" not in [a["name"] for a in result["alarms"]], label
+
+    def test_real_striker_frame_accessory_is_hot_water_spout(self):
+        """The live frame already in this suite: byte [4]=1 was read as
+        "profile 1"; it is the hot water spout."""
+        result = self._parse("d012750f010100000007000001000000003ae46ad0aae1")
+        assert result["accessory"] == 1
+        assert result["profile"] == 0
+        assert [a["name"] for a in result["alarms"]] == ["Cleaning Needed"]
+
+    def test_0xa4_frame_unchanged(self):
+        """0xA4 family keeps the historical layout: profile at byte [4],
+        no accessory key, no synthesised tray alarm from byte [5]."""
+        result = self._parse("d00ca4f001020000000700000000")
+        assert result["profile"] == 1
+        assert "accessory" not in result
+        assert result["alarms"] == []
+        # Even with switch-looking bits at [5], 0xA4 is untouched.
+        result = self._parse("d00ca4f001080000000700000000")
+        assert result["profile"] == 1
+        assert not result["alarm_word"] & (1 << 11)
+
+
 class TestMonitorPayloadDecoding:
     """decode_monitor_payload / parse_monitor_hex / parse_monitor_value.
 
