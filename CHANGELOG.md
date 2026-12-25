@@ -3,6 +3,21 @@
 All notable changes to this integration are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.9.19] — 2026-12-25
+
+### Fixed
+
+- **Trames monitor 0x75 : accessoire, profil actif et bac d'égouttage (#146).**
+  L'accessoire est lu à `raw[4]` (et non `raw[5]`, qui porte les bits
+  d'interrupteurs), le profil actif d286 vient de `raw[9] + 1`, l'alarme
+  bac d'égouttage retiré est rapportée, la carafe lait en position Clean
+  bloque le brew, et les profils supprimés (`0xFF`) ne sont plus proposés.
+- **Session LAN creuse : fini le churn et l'état zombie (#148).** Le seuil
+  stale passe de 120 s à 300 s, au-dessus de la cadence de poll machine
+  observée (198–222 s) : la session n'est plus démontée et ré-enregistrée
+  toutes les ~140 s. Le monitor LAN en cache expire après 45 min sans push
+  réel au lieu d'être re-servi indéfiniment à chaque handshake.
+
 ## [1.9.18] — 2026-12-21
 
 ### Changed
