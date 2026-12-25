@@ -380,17 +380,24 @@ class TestGetStatus:
         profile changes surface without waiting for the 10-min full refresh."""
         api = self._make_api()
         monitor_b64 = base64.b64encode(bytes.fromhex("d00ca4f001020000000700000000")).decode()
-        d286_b64 = base64.b64encode(bytes.fromhex("d00b95f004ee00000000")).decode()
-        api._session.get.return_value = _mock_response(
-            200,
-            [
-                {"property": {"name": "app_device_status", "value": "RUN"}},
-                {"property": {"name": "d302_monitor_machine", "value": monitor_b64}},
-                {"property": {"name": "d286_mach_sett_profile", "value": d286_b64}},
-            ],
-        )
-        status = api.get_status("DSN")
-        assert status["active_profile"] == 4  # raw[4] of the d286 payload
+        # Issue #146 real d286 payloads (Eletta Explore): raw[4] is a
+        # constant 3, the selected slot is raw[9] zero-based.
+        for payload, slot in [
+            ("d00b95f003ee000000001fad", 1),  # Family
+            ("d00b95f003ee000000023fef", 3),  # Explorer 3
+            ("d00b95f003ee000000032fce", 4),  # Explorer 4
+        ]:
+            d286_b64 = base64.b64encode(bytes.fromhex(payload)).decode()
+            api._session.get.return_value = _mock_response(
+                200,
+                [
+                    {"property": {"name": "app_device_status", "value": "RUN"}},
+                    {"property": {"name": "d302_monitor_machine", "value": monitor_b64}},
+                    {"property": {"name": "d286_mach_sett_profile", "value": d286_b64}},
+                ],
+            )
+            status = api.get_status("DSN")
+            assert status["active_profile"] == slot
 
     def test_status_active_profile_absent_key(self):
         """Firmwares without d286: no active_profile key, no crash."""

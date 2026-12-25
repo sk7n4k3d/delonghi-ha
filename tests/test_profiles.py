@@ -27,8 +27,22 @@ class TestProfileParsing:
         assert result["profiles"] == {}
 
     def test_active_profile_from_d286(self):
-        """Active profile extracted from d286_mach_sett_profile."""
-        # Build a minimal binary: header(4 bytes) + profile byte
+        """Active profile extracted from d286_mach_sett_profile.
+
+        Issue #146 real payloads: raw[4] is a constant 3, the selected
+        slot is raw[9] zero-based — reading raw[4] always said "profile 3".
+        """
+        for payload, slot in [
+            ("d00b95f003ee000000001fad", 1),  # Family
+            ("d00b95f003ee000000023fef", 3),  # Explorer 3
+            ("d00b95f003ee000000032fce", 4),  # Explorer 4
+        ]:
+            raw = bytes.fromhex(payload)
+            props = {"d286_mach_sett_profile": {"value": base64.b64encode(raw).decode()}}
+            assert self.api.parse_profiles(props)["active"] == slot
+
+    def test_active_profile_from_short_d286_fallback(self):
+        """Short legacy payloads without byte 9 keep the raw[4] reading."""
         raw = bytes([0xD0, 0x05, 0x00, 0xF0, 0x03])  # profile = 3
         props = {"d286_mach_sett_profile": {"value": base64.b64encode(raw).decode()}}
         result = self.api.parse_profiles(props)
@@ -60,6 +74,28 @@ class TestProfileParsing:
         result = self.api.parse_profiles(props)
         assert 4 in result["profiles"]
         assert result["profiles"][4]["name"] == "Extra"
+
+    def test_deleted_profile_icon_ff_skipped_d051(self):
+        """Issue #146: a deleted slot keeps its name in d051 but its icon
+        byte becomes 0xFF — it must not be offered as a profile."""
+        name1 = "Family".encode("utf-16-be").ljust(20, b"\x00")
+        name2 = "Deleted".encode("utf-16-be").ljust(20, b"\x00")
+        name3 = "Kid".encode("utf-16-be").ljust(20, b"\x00")
+        header = bytes([0xD0, 0x50, 0xA6, 0xF0, 0x01, 0x01])
+        data = name1 + bytes([0x09, 0x00]) + name2 + bytes([0xFF, 0x00]) + name3 + bytes([0x0A, 0x00])
+        raw = header + data + bytes([0x00, 0x00])
+        props = {"d051_profile_name1_3": {"value": base64.b64encode(raw).decode()}}
+        result = self.api.parse_profiles(props)
+        assert set(result["profiles"]) == {1, 3}
+
+    def test_deleted_profile_icon_ff_skipped_d052(self):
+        """Same 0xFF deleted marker on the d052 profile-4 slot."""
+        name4 = "Deleted".encode("utf-16-be").ljust(20, b"\x00")
+        header = bytes([0xD0, 0x20, 0xA6, 0xF0, 0x01, 0x01])
+        raw = header + name4 + bytes([0xFF]) + bytes([0x00, 0x00])
+        props = {"d052_profile_name4": {"value": base64.b64encode(raw).decode()}}
+        result = self.api.parse_profiles(props)
+        assert 4 not in result["profiles"]
 
     def test_invalid_base64_skipped(self):
         """Invalid base64 in profile properties doesn't crash."""
