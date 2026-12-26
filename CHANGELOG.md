@@ -3,6 +3,30 @@
 All notable changes to this integration are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.9.20] — 2026-12-26
+
+### Fixed
+
+- **Détartrage DL-millcore : l'état 4 se lit « Descaling », plus « Error »
+  (#145).** Sur PrimaDonna Soul, tout le programme de détartrage rapporte
+  l'état 4 (110 trames du rapporteur, l'état 5 n'apparaît jamais) pendant
+  que l'octet d'action compte les étapes (2 → 66). Une trame état 4 avec
+  compteur d'étapes en cours et (alarme Descale Needed ou étape ≥ 20) se
+  lit désormais Descaling ; une vraie faute (action 0) reste Error, et
+  Error bloque aussi le brew dans `_pre_brew_check`.
+- **Monitor LAN mort mais polling sain : récupération automatique (#148).**
+  L'horloge de staleness court sur le raw cloud pré-overlay uniquement :
+  appliquer puis expirer l'overlay LAN ne la remet plus à zéro (le
+  `timed_out` mesuré à 11:49 → 12:34 par le rapporteur). Si la session LAN
+  est vivante mais qu'aucun push monitor n'arrive depuis plus de 45 min
+  et que le cloud est gelé aussi, une ré-enregistrement contrôlée est
+  forcée (backoff 15 min → 1 h, jamais si une commande est en file) au
+  lieu d'attendre un reload manuel.
+- **Échos de commande entrants ignorés (#115).** Un écho `data_request`
+  périmé ne rejoue plus la première commande de grain pendant ~17 min :
+  les échos de nos propres commandes sont jetés au lieu d'être mis en
+  cache comme état machine.
+
 ## [1.9.19] — 2026-12-25
 
 ### Fixed
