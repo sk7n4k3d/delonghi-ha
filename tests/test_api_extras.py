@@ -545,6 +545,18 @@ class TestPreBrewAccessoryCheck:
         ):
             api._pre_brew_check("DSN", recipe, "espresso")
 
+    def test_machine_busy_error(self):
+        """Issue #145: Error is blocking too — on DL-millcore the descale
+        program reads as state 4, so a brew must be refused even when the
+        frame cannot be positively identified as a descale."""
+        api = _make_api()
+        recipe = bytes([0xD0, 0x0A, 0xA6, 0xF0, 0x01, 0x01, 8, 3, 0x00, 0x00])
+        with (
+            patch.object(api, "get_status", return_value={"machine_state": "Error", "alarms": []}),
+            pytest.raises(DeLonghiApiError, match="busy \\(Error\\)"),
+        ):
+            api._pre_brew_check("DSN", recipe, "espresso")
+
 
 # ---------------------------------------------------------------------------
 # _recipe_to_brew_command edge cases — lines 1533-1541
