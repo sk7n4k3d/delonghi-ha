@@ -179,6 +179,56 @@ class TestMonitor0x75Issue146:
         assert not result["alarm_word"] & (1 << 11)
 
 
+class TestDescaleState145:
+    """Issue #145 — DL-millcore (PrimaDonna Soul) reports state 4 ("Error")
+    for the whole descale program; state 5 never appears. The action byte
+    counts the descale steps instead. Frames are the reporter's real
+    ECAM610.75.MB capture (110 frames, 05:42–06:43 AEST, all state 4).
+    """
+
+    def _parse(self, hex_str: str) -> dict:
+        return DeLonghiApi._parse_monitor_v2(bytes.fromhex(hex_str))
+
+    def test_descale_frames_read_descaling_not_error(self):
+        for label, frame in [
+            # Step 2, Descale Needed alarm set.
+            ("early", "d012750f0105000400040200000000000098c26b2ad2ae"),
+            # Step 47.
+            ("mid", "d012750f0101000400042f00000000000011ea6b2ad8d6"),
+            # Step 57, tank empty mid-descale (Water Tank Empty + Hydraulic).
+            ("tank_empty", "d012750f01410005100439000000000000664f6b2adaaf"),
+            # Step 66, last frame before Ready.
+            ("late", "d012750f0040000100044200000000000011dc6b2ae0f3"),
+        ]:
+            result = self._parse(frame)
+            assert result["machine_state"] == "Descaling", label
+
+    def test_ready_frames_around_the_descale_unchanged(self):
+        assert self._parse("d012750f010100040007000000000000003d806b2ad2a3")["machine_state"] == "Ready"
+        assert self._parse("d012750f0040000100070000000000000064a66b2ae10a")["machine_state"] == "Ready"
+
+    def test_plain_fault_still_reads_error(self):
+        """State 4 with no running program (action 0) is a fault, even while
+        the Descale Needed alarm happens to be active."""
+        # Early-descale frame with the step counter zeroed.
+        result = self._parse("d012750f0105000400040000000000000098c26b2ad2ae")
+        assert result["machine_state"] == "Error"
+
+    def test_state4_with_beverage_action_and_no_descale_alarm_is_error(self):
+        """A small action value alone is not descale evidence."""
+        raw = bytearray(bytes.fromhex("d012750f0101000000040600000000000011dc6b2ae0f3"))
+        result = DeLonghiApi._parse_monitor_v2(bytes(raw))
+        assert result["machine_state"] == "Error"
+
+    def test_late_descale_step_without_alarm_still_descaling(self):
+        """The Descale Needed alarm may clear before the program ends; a
+        step counter past any beverage action carries the tail."""
+        raw = bytearray(bytes.fromhex("d012750f0040000100044200000000000011dc6b2ae0f3"))
+        raw[7] = 0  # alarm byte 0 cleared
+        result = DeLonghiApi._parse_monitor_v2(bytes(raw))
+        assert result["machine_state"] == "Descaling"
+
+
 class TestMonitorPayloadDecoding:
     """decode_monitor_payload / parse_monitor_hex / parse_monitor_value.
 

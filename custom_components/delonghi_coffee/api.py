@@ -1264,6 +1264,18 @@ class DeLonghiApi:
         # 32-bit alarm word from 4 bytes
         alarm_word = (raw[7] & 0xFF) | ((raw[8] & 0xFF) << 8) | ((raw[12] & 0xFF) << 16) | ((raw[13] & 0xFF) << 24)
 
+        # Issue #145: on DL-millcore (PrimaDonna Soul) a descale reports
+        # state 4 ("Error") for the whole program — all 110 frames of the
+        # reporter's capture, state 5 never appears — while the action byte
+        # counts the descale steps (2 → 66). The Descale Needed alarm (bit
+        # 2) covers the early steps but clears before the program ends, so
+        # neither signal alone spans the cycle; together they do: a running
+        # step counter (action != 0) plus either the alarm or a step value
+        # past any beverage action. A plain fault frame (action 0) keeps
+        # reading "Error", and _pre_brew_check refuses brews in both states.
+        if state_val == 4 and raw[10] != 0 and (alarm_word & (1 << 2) or raw[10] >= 20):
+            result["machine_state"] = "Descaling"
+
         if raw[2] == 0x75 and raw[5] & 0x08:
             # Issue #146: a removed drip tray only shows up as switch bit 3
             # of byte [5] on 0x75 frames; the alarm word itself stays clear,
@@ -2167,7 +2179,11 @@ class DeLonghiApi:
             raise DeLonghiApiError(f"Cannot brew {beverage_key}: machine is off. Power on first.")
         if machine_state == "Brewing":
             raise DeLonghiApiError(f"Cannot brew {beverage_key}: machine is already brewing.")
-        if machine_state in ("Descaling", "Rinsing", "Going to sleep", "Turning On", "Heating"):
+        # "Error" included (issue #145): a faulted machine must not take a
+        # brew either, and on DL-millcore the descale program itself reads
+        # as state 4 — this closes the gap even for frames the parser
+        # cannot positively identify as a descale.
+        if machine_state in ("Descaling", "Rinsing", "Going to sleep", "Turning On", "Heating", "Error"):
             raise DeLonghiApiError(f"Cannot brew {beverage_key}: machine is busy ({machine_state}).")
 
         # Check blocking alarms
