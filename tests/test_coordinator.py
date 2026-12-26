@@ -1433,8 +1433,9 @@ class TestLanMonitorOverlay:
         """
         coord, api = _lan_monitor_coord(LAN_READY)
         self._cloud_stale(api)
-        # The LAN frame equals the tracked raw → the staleness clock is not reset
-        coord._last_monitor_raw = bytes.fromhex("d00ca4f001020000000700000000").hex()
+        # The cloud raw is unchanged → the cloud staleness clock is not
+        # reset by the LAN overlay being served over it (#148 follow-up)
+        coord._last_monitor_raw = "ffffffffffff"
         coord._monitor_last_changed = monotonic() - (coord._monitor_stale_timeout + 10)
         result = _run(coord._async_update_data())
         assert result["monitor_stale"] is True
@@ -1472,8 +1473,8 @@ class TestLanMonitorOverlay:
             "alarms": [],
             "alarm_word": 0,
         }
-        # LAN frame equals the tracked raw → the staleness clock is not reset
-        coord._last_monitor_raw = "d012750f010100000007000001000000003ae46ad0aae1"
+        # Cloud raw unchanged → its staleness clock is not reset (#148)
+        coord._last_monitor_raw = "ffffffffffff"
         coord._monitor_last_changed = monotonic() - (coord._monitor_stale_timeout + 10)
         result = _run(coord._async_update_data())
         assert result["monitor_stale"] is True
@@ -1535,6 +1536,92 @@ class TestLanMonitorOverlay:
         assert result["machine_state"] == "Off"
         assert result["monitor_source"] == "cloud"
         assert coord._lan_sticky is None
+
+    def test_cloud_clock_not_reset_when_overlay_expires(self):
+        """#148 follow-up, the reporter's 11:49 → 12:34 measurement: the
+        overlay expired but timed_out stayed False for a second 45 min,
+        because falling back to the frozen cloud frame counted as a raw
+        change. The cloud clock must already be expired in the very poll
+        where the overlay drops, so alarm suppression applies at once."""
+        coord, api = _lan_monitor_coord(LAN_READY)
+        self._cloud_stale(api)
+        assert _run(coord._async_update_data())["machine_state"] == "Ready"
+        # Cloud frame frozen since long before the overlay was applied.
+        coord._last_monitor_raw = "ffffffffffff"
+        coord._monitor_last_changed = monotonic() - (coord._monitor_stale_timeout + 60)
+        # LAN push ages past the max age → overlay expires this poll.
+        coord._lan_monitor_received_at = monotonic() - (coord_mod.LAN_MONITOR_MAX_AGE_SECONDS + 60)
+        coord._lan_sticky_at = coord._lan_monitor_received_at
+        result = _run(coord._async_update_data())
+        assert result["monitor_source"] == "cloud"
+        assert result["monitor_stale"] is True
+
+    def test_lan_push_does_not_reset_cloud_clock(self):
+        """A socket push ages the LAN source only; the frozen cloud frame
+        keeps its own age (#148 follow-up)."""
+        coord, api = _lan_monitor_coord(LAN_READY)
+        api.parse_monitor_value = DeLonghiApi.parse_monitor_value
+        coord.data = {"machine_state": "Off", "monitor_source": "cloud"}
+        coord.async_set_updated_data = MagicMock()
+        coord._last_monitor_raw = "ffffffffffff"
+        changed_at = monotonic() - 9999
+        coord._monitor_last_changed = changed_at
+        _run(coord._on_lan_property({"property": {"name": "d302_monitor", "value": LAN_READY}}))
+        assert coord._last_monitor_raw == "ffffffffffff"
+        assert coord._monitor_last_changed == changed_at
+
+    def _recovery_coord(self):
+        coord, api = _lan_monitor_coord(LAN_READY)
+        coord._lan_config = {"lan_ip": "192.168.1.100"}
+        coord._lan_server.has_pending = False
+        coord._lan_open_session = AsyncMock()
+        # Polling healthy, but last monitor push and cloud frame both old.
+        coord._lan_monitor_received_at = monotonic() - (coord_mod.LAN_MONITOR_MAX_AGE_SECONDS + 60)
+        coord._last_cloud_monitor_raw = "ffffffffffff"
+        coord._monitor_last_changed = monotonic() - (coord._monitor_stale_timeout + 60)
+        return coord
+
+    def test_reregister_when_polling_healthy_but_monitor_dead(self):
+        """#148 follow-up: reload (fresh registration) revived pushes in
+        743 ms; do that automatically, once, with backoff."""
+        coord = self._recovery_coord()
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_server.reset_session.assert_called_once()
+        coord._lan_open_session.assert_awaited_once()
+        # Backoff armed: an immediate second tick must not churn again.
+        assert coord._lan_reregister_next_at > monotonic()
+        coord._lan_server.session = object()  # handshake came back, still no monitor
+        coord._lan_open_session.reset_mock()
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_open_session.assert_not_awaited()
+
+    def test_no_reregister_while_cloud_monitor_fresh(self):
+        """A fresh cloud frame means the state is known — no churn."""
+        coord = self._recovery_coord()
+        coord._monitor_last_changed = monotonic()
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_server.reset_session.assert_not_called()
+        coord._lan_open_session.assert_not_awaited()
+
+    def test_no_reregister_with_queued_command(self):
+        coord = self._recovery_coord()
+        coord._lan_server.has_pending = True
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_server.reset_session.assert_not_called()
+
+    def test_monitor_push_rearms_reregister_backoff(self):
+        coord = self._recovery_coord()
+        coord._lan_reregister_next_at = monotonic() + 9999
+        coord._lan_reregister_backoff = coord_mod.LAN_MONITOR_REREGISTER_BACKOFF_MAX_SECONDS
+        coord.data = {"machine_state": "Off", "monitor_source": "cloud"}
+        coord.async_set_updated_data = MagicMock()
+        _run(coord._on_lan_property({"property": {"name": "d302_monitor", "value": LAN_READY}}))
+        assert coord._lan_reregister_next_at == 0.0
+        assert coord._lan_reregister_backoff == coord_mod.LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS
 
     def test_lan_stale_threshold_above_observed_poll_cadence(self):
         """#148: ECAM610.75 polls commands every 198-222s; the stale

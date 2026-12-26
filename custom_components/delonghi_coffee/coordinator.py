@@ -29,6 +29,8 @@ from .const import (
     FULL_REFRESH_INTERVAL,
     LAN_KEEPALIVE_SECONDS,
     LAN_MONITOR_MAX_AGE_SECONDS,
+    LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS,
+    LAN_MONITOR_REREGISTER_BACKOFF_MAX_SECONDS,
     LAN_SESSION_STALE_SECONDS,
     MONITOR_STALE_TIMEOUT,
     MQTT_KEEPALIVE_INTERVAL,
@@ -214,6 +216,13 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # a decrypted monitor datapoint proves the cached frame is fresh.
         self._lan_monitor_received_at: float | None = None
         self._last_cloud_monitor_raw: str | None = None  # raw from get_status, pre-overlay
+        # Issue #148 follow-up — controlled re-registration when polling is
+        # healthy but monitor pushes have stopped (see const.py). The
+        # no-monitor clock covers a session that never pushed a frame since
+        # startup; backoff resets on the next real monitor push.
+        self._lan_no_monitor_since: float | None = None
+        self._lan_reregister_next_at: float = 0.0
+        self._lan_reregister_backoff: float = LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS
         # Issue #46 — pause before the single retry of a failed cloud fetch.
         # Instance attribute (not just the module constant) so tests can
         # collapse the wait to 0 without patching asyncio.sleep.
@@ -864,6 +873,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # can still raise.
             status: dict[str, Any] = await self.hass.async_add_executor_job(self.api.get_status, self.dsn)
             self._last_cloud_monitor_raw = status.get("monitor_raw")
+            cloud_monitor_raw = self._last_cloud_monitor_raw
             status = self._apply_lan_monitor(status)
 
             # Profile observation (issue #78, PR #79 review).
@@ -1036,9 +1046,19 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 else:
                     self._keepalive_failures += 1
 
-            # Track monitor staleness — if raw data never changes,
-            # alarms from this data are unreliable
-            monitor_raw = status.get("monitor_raw")
+            # Track CLOUD monitor staleness — if the cloud raw never
+            # changes, alarms from it are unreliable. The clock must run on
+            # the pre-overlay cloud raw, never on the post-overlay one
+            # (issue #148 follow-up): the LAN frame and its cloud twin
+            # differ (embedded timestamps 1 s apart in the report), so
+            # tracking the served raw reset this clock twice — when the
+            # overlay was applied and again when it expired and the frozen
+            # cloud frame came back. The reporter measured exactly that:
+            # overlay expired 11:49 with timed_out still False, and the
+            # cloud frame only counted as stale at 12:34, a second full
+            # 45 min later. LAN freshness has its own clock
+            # (_lan_monitor_received_at); the two sources age independently.
+            monitor_raw = cloud_monitor_raw
             if monitor_raw and monitor_raw == self._last_monitor_raw:
                 self._monitor_stale_count += 1
             else:
@@ -1292,6 +1312,39 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._lan_open_pending_since = time.monotonic()
             _LAN_LOGGER.warning("Unexpected error during LAN registration: %s", err)
 
+    def _lan_monitor_recovery_due(self, server: DeLonghiLanServer) -> bool:
+        """True when a controlled re-registration should try to revive
+        monitor pushes (issue #148 follow-up).
+
+        All of: session alive (command polling healthy — a dead session
+        already re-opens through the stale path), no monitor frame for
+        longer than LAN_MONITOR_MAX_AGE_SECONDS, cloud monitor stale too
+        (a fresh cloud frame means the state is known; no need to churn
+        the registration), no queued command to delay, and the backoff
+        since the last attempt has elapsed. Normal standby satisfies the
+        age conditions — the machine simply does not push in standby — so
+        attempts there are bounded by the backoff, not eliminated.
+        """
+        if server.has_pending:
+            return False
+        now = monotonic()
+        reference = self._lan_monitor_received_at
+        if reference is None:
+            # No frame since startup: age from the first tick that saw a
+            # live session without one, so a wedged-from-boot machine is
+            # covered too.
+            if self._lan_no_monitor_since is None:
+                self._lan_no_monitor_since = now
+            reference = self._lan_no_monitor_since
+        if now - reference <= LAN_MONITOR_MAX_AGE_SECONDS:
+            return False
+        cloud_fresh = (
+            self._last_cloud_monitor_raw is not None and now - self._monitor_last_changed <= MONITOR_STALE_TIMEOUT
+        )
+        if cloud_fresh:
+            return False
+        return now >= self._lan_reregister_next_at
+
     async def _lan_session_tick(self, _now: datetime) -> None:
         """Keep-alive / re-open loop — the module expects a nudge every ~20 s.
 
@@ -1315,6 +1368,24 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LAN_LOGGER.warning(
                     "LAN session stale (device silent for >%.0fs) — dropping keys, re-opening with POST on next tick",
                     LAN_SESSION_STALE_SECONDS,
+                )
+                server.reset_session()
+                self._lan_active = False
+                await self._lan_open_session()
+            elif self._lan_monitor_recovery_due(server):
+                # Polling healthy, monitor pushes dead, cloud frozen
+                # (issue #148 follow-up): a fresh registration is what
+                # revived pushes on a manual reload, so do exactly that —
+                # once, then back off (see const.py) instead of churning.
+                _LAN_LOGGER.warning(
+                    "LAN polling healthy but no monitor push for >%.0f min and cloud monitor stale — "
+                    "re-registering to revive monitor pushes (next attempt in %.0f min if still silent)",
+                    LAN_MONITOR_MAX_AGE_SECONDS / 60,
+                    self._lan_reregister_backoff / 60,
+                )
+                self._lan_reregister_next_at = monotonic() + self._lan_reregister_backoff
+                self._lan_reregister_backoff = min(
+                    self._lan_reregister_backoff * 2, LAN_MONITOR_REREGISTER_BACKOFF_MAX_SECONDS
                 )
                 server.reset_session()
                 self._lan_active = False
@@ -1473,13 +1544,16 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._lan_sticky = overlay
                     self._lan_sticky_at = self._lan_monitor_received_at or monotonic()
                     self._lan_sticky_cloud_raw = self._last_cloud_monitor_raw
-                    if overlay.get("monitor_raw"):
-                        # Keep the staleness bookkeeping aligned with the
-                        # LAN frame, otherwise the next cloud poll would
-                        # compare against a cloud raw it never saw.
-                        self._last_monitor_raw = overlay["monitor_raw"]
-                        self._monitor_last_changed = monotonic()
-                        self._monitor_stale_count = 0
+                    # A real monitor push ends any #148 recovery episode:
+                    # re-arm the re-registration backoff for the next one.
+                    # The cloud staleness clock (_last_monitor_raw /
+                    # _monitor_last_changed) is deliberately NOT touched —
+                    # it ages the cloud source only, and resetting it here
+                    # is what let a frozen cloud frame look fresh for a
+                    # second 45 min after the overlay expired.
+                    self._lan_no_monitor_since = None
+                    self._lan_reregister_next_at = 0.0
+                    self._lan_reregister_backoff = LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS
                     if merged.get("machine_state") != before:
                         _LAN_LOGGER.info("LAN monitor: machine state %s → %s", before, merged.get("machine_state"))
                     # Keep the automatic target in sync with the LAN-published

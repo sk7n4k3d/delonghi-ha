@@ -180,6 +180,19 @@ LAN_SESSION_STALE_SECONDS: Final = 300.0
 # treats an unchanged monitor as unreliable and suppresses its alarms.
 LAN_MONITOR_MAX_AGE_SECONDS: Final = 2700.0
 
+# Issue #148 follow-up: command polling can stay healthy while monitor
+# pushes stop entirely (machine switched on at the panel, HA frozen on
+# "Off" for hours; reloading the integration — i.e. a fresh registration —
+# brought a monitor frame 743 ms after the handshake). When the LAN session
+# is alive but no monitor frame has arrived past LAN_MONITOR_MAX_AGE_SECONDS
+# and the cloud monitor is stale too, force one controlled re-registration
+# instead of waiting for a manual reload. Backoff between attempts (15 min,
+# doubling, capped at 1 h) keeps this far from the ~140 s re-registration
+# churn that wedged the module in the original #148 incident, and covers
+# normal standby, where no monitor push is expected until the machine wakes.
+LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS: Final = 900.0
+LAN_MONITOR_REREGISTER_BACKOFF_MAX_SECONDS: Final = 3600.0
+
 # How often the LAN session job nudges the module: PUT keep-alive while a
 # session is alive, POST re-open while it is not. The official Coffee Link
 # app re-PUTs every ~10 s; 20-25 s held a live session 15 min in field
