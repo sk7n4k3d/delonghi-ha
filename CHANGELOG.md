@@ -3,6 +3,25 @@
 All notable changes to this integration are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.9.21] — 2026-12-27
+
+### Fixed
+
+- **Récupération monitor : demande explicite de trame (#148).** Le test
+  terrain 1.9.20 a montré que la ré-enregistrement seule ne relance pas
+  les pushes monitor (13 tentatives, handshakes et polls sains, aucune
+  trame), alors qu'un reload manuel rétablit l'état en moins de 5 s. La
+  récupération met désormais la demande monitor explicite (0x75 sur
+  millcore) en file LAN avant le reset de session — la file survit au
+  reset, le premier poll après le nouveau handshake la livre — et appelle
+  `ping_connected` + `request_monitor` côté cloud sans condition (sur
+  PrimaDonna Soul le ping réussit, donc le fallback `request_monitor`
+  n'était jamais atteint). Backoff inchangé (15 min → 1 h).
+- **État stale visible (#148).** Nouvel attribut `monitor_both_stale`
+  (et `monitor_source`) sur le capteur de statut : vrai uniquement quand
+  ni le cloud ni le LAN n'ont de trame fraîche, pour distinguer un vrai
+  Off d'une trame gelée dans les automatisations.
+
 ## [1.9.20] — 2026-12-26
 
 ### Fixed
