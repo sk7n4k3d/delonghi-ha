@@ -259,6 +259,12 @@ class DeLonghiStatusSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity)
             "profile": self.coordinator.data.get("profile", 0),
             "active_alarms": [a["name"] for a in alarms],
             "alarm_count": len(alarms),
+            # Issue #148: let automations tell a genuine Off from a frozen
+            # frame. monitor_both_stale is True only when neither the
+            # cloud nor the LAN monitor source is fresh; both attributes
+            # flip rarely, so the recorder cost of #45 does not apply.
+            "monitor_source": self.coordinator.data.get("monitor_source", "cloud"),
+            "monitor_both_stale": self.coordinator.data.get("monitor_both_stale", False),
         }
         action = self.coordinator.data.get("monitor_action")
         if action is not None:

@@ -1100,11 +1100,15 @@ class DeLonghiApi:
     _MONITOR_CMD = bytes.fromhex("0d07840f03025640")
     _MONITOR_CMD_MILLCORE = bytes.fromhex("0d05750fda25")
 
+    def monitor_command(self) -> bytes:
+        """ECAM bytes that force a fresh monitor publish on this family."""
+        if self._cmd_property == "data_request":
+            return self._MONITOR_CMD_MILLCORE
+        return self._MONITOR_CMD
+
     def request_monitor(self, dsn: str) -> bool:
         """Force the machine to publish a fresh monitor frame."""
-        if self._cmd_property == "data_request":
-            return self.send_command(dsn, self._MONITOR_CMD_MILLCORE)
-        return self.send_command(dsn, self._MONITOR_CMD)
+        return self.send_command(dsn, self.monitor_command())
 
     def brew(self, dsn: str, recipe_ecam: bytes) -> bool:
         """Send a brew command."""

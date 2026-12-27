@@ -1439,6 +1439,8 @@ class TestLanMonitorOverlay:
         coord._monitor_last_changed = monotonic() - (coord._monitor_stale_timeout + 10)
         result = _run(coord._async_update_data())
         assert result["monitor_stale"] is True
+        # Fresh LAN push: state is evidence, not a frozen frame (#148).
+        assert result["monitor_both_stale"] is False
         assert result["machine_state"] == "Ready"
 
     def test_stale_monitor_still_assumes_off_without_lan(self):
@@ -1555,6 +1557,8 @@ class TestLanMonitorOverlay:
         result = _run(coord._async_update_data())
         assert result["monitor_source"] == "cloud"
         assert result["monitor_stale"] is True
+        # LAN overlay expired and cloud frozen: both sources stale (#148).
+        assert result["monitor_both_stale"] is True
 
     def test_lan_push_does_not_reset_cloud_clock(self):
         """A socket push ages the LAN source only; the frozen cloud frame
@@ -1575,6 +1579,8 @@ class TestLanMonitorOverlay:
         coord._lan_config = {"lan_ip": "192.168.1.100"}
         coord._lan_server.has_pending = False
         coord._lan_open_session = AsyncMock()
+        coord.send_command_lan = AsyncMock(return_value=True)
+        api.monitor_command = MagicMock(return_value=b"\x0d\x05\x75\x0f\xda\x25")
         # Polling healthy, but last monitor push and cloud frame both old.
         coord._lan_monitor_received_at = monotonic() - (coord_mod.LAN_MONITOR_MAX_AGE_SECONDS + 60)
         coord._last_cloud_monitor_raw = "ffffffffffff"
@@ -1589,6 +1595,14 @@ class TestLanMonitorOverlay:
             _run(coord._lan_session_tick(None))
         coord._lan_server.reset_session.assert_called_once()
         coord._lan_open_session.assert_awaited_once()
+        # 1.9.20 field test (#148): re-registration alone never revived
+        # pushes. Recovery must also queue the explicit monitor request
+        # on the LAN queue and wake the cloud side unconditionally —
+        # ping_connected succeeding is exactly why request_monitor was
+        # never sent by the keepalive fallback.
+        coord.send_command_lan.assert_awaited_once_with(b"\x0d\x05\x75\x0f\xda\x25")
+        coord.api.ping_connected.assert_called_once_with(coord.dsn)
+        coord.api.request_monitor.assert_called_once_with(coord.dsn)
         # Backoff armed: an immediate second tick must not churn again.
         assert coord._lan_reregister_next_at > monotonic()
         coord._lan_server.session = object()  # handshake came back, still no monitor
@@ -1596,6 +1610,17 @@ class TestLanMonitorOverlay:
         with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
             _run(coord._lan_session_tick(None))
         coord._lan_open_session.assert_not_awaited()
+        assert coord.send_command_lan.await_count == 1  # no churn during backoff
+
+    def test_recovery_reregisters_even_if_cloud_wake_fails(self):
+        """A dead cloud wake must not block the LAN recovery (#148)."""
+        coord = self._recovery_coord()
+        coord.api.ping_connected = MagicMock(side_effect=RuntimeError("cloud down"))
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord.api.request_monitor.assert_called_once_with(coord.dsn)
+        coord._lan_server.reset_session.assert_called_once()
+        coord._lan_open_session.assert_awaited_once()
 
     def test_no_reregister_while_cloud_monitor_fresh(self):
         """A fresh cloud frame means the state is known — no churn."""
