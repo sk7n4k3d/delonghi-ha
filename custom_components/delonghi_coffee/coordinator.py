@@ -496,6 +496,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         merged["monitor_source"] = "lan"
         # A datapoint that just arrived over the socket is by definition fresh.
         merged["monitor_stale"] = False
+        merged["monitor_both_stale"] = False
         return merged
 
     async def async_get_status(self) -> dict[str, Any]:
@@ -1164,6 +1165,16 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "alarms": alarms,
                 "alarm_word": alarm_word,
                 "monitor_stale": monitor_timed_out,
+                # Both sources stale (#148): the cloud frame timed out AND
+                # no LAN push is fresh either, so the exposed state is a
+                # frozen frame, not evidence. Distinct from monitor_stale
+                # (cloud clock only — a fresh LAN push keeps the state
+                # trustworthy while the cloud cache sits frozen).
+                "monitor_both_stale": monitor_timed_out
+                and (
+                    self._lan_monitor_received_at is None
+                    or monotonic() - self._lan_monitor_received_at > LAN_MONITOR_MAX_AGE_SECONDS
+                ),
                 # "lan" when the state above came from the machine's own
                 # socket push rather than the cloud cache (issue #50) —
                 # surfaced for diagnostics and for the sensor entities.
@@ -1374,12 +1385,26 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self._lan_open_session()
             elif self._lan_monitor_recovery_due(server):
                 # Polling healthy, monitor pushes dead, cloud frozen
-                # (issue #148 follow-up): a fresh registration is what
-                # revived pushes on a manual reload, so do exactly that —
-                # once, then back off (see const.py) instead of churning.
+                # (issue #148). Field test on 1.9.20: re-registration
+                # alone did NOT revive pushes (13 attempts overnight,
+                # handshakes and polls healthy, zero monitor frames),
+                # while a manual reload restored the state in <5 s.
+                # What a reload does that re-registration did not:
+                # a cloud wake (ping_connected) before the LAN session
+                # restarts. And on this family ping_connected succeeds
+                # (device_connected), so the keepalive path never falls
+                # back to request_monitor — the explicit monitor request
+                # (0x75 on millcore) was never sent at all. Recovery now
+                # does all three, once, then backs off (see const.py):
+                # queue the monitor request on the LAN command queue
+                # (the queue survives reset_session, so the first poll
+                # after the new handshake delivers it, with the
+                # registration notify flag set), ping + request_monitor
+                # on the cloud side unconditionally, then re-register.
                 _LAN_LOGGER.warning(
                     "LAN polling healthy but no monitor push for >%.0f min and cloud monitor stale — "
-                    "re-registering to revive monitor pushes (next attempt in %.0f min if still silent)",
+                    "requesting monitor frame and re-registering to revive monitor pushes "
+                    "(next attempt in %.0f min if still silent)",
                     LAN_MONITOR_MAX_AGE_SECONDS / 60,
                     self._lan_reregister_backoff / 60,
                 )
@@ -1387,6 +1412,15 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._lan_reregister_backoff = min(
                     self._lan_reregister_backoff * 2, LAN_MONITOR_REREGISTER_BACKOFF_MAX_SECONDS
                 )
+                try:
+                    await self.send_command_lan(self.api.monitor_command())
+                except Exception as err:  # noqa: BLE001 — recovery must still re-register
+                    _LAN_LOGGER.debug("LAN monitor request queueing failed: %s", err)
+                for wake in (self.api.ping_connected, self.api.request_monitor):
+                    try:
+                        await self.hass.async_add_executor_job(wake, self.dsn)
+                    except Exception as err:  # noqa: BLE001 — best-effort cloud wake
+                        _LAN_LOGGER.debug("Cloud wake during monitor recovery failed: %s", err)
                 server.reset_session()
                 self._lan_active = False
                 await self._lan_open_session()

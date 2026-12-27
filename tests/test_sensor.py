@@ -201,6 +201,8 @@ class TestStatusSensor:
         assert attrs["profile"] == 0
         assert attrs["active_alarms"] == []
         assert attrs["alarm_count"] == 0
+        assert attrs["monitor_source"] == "cloud"
+        assert attrs["monitor_both_stale"] is False
         # No lan_config block → no lan_enabled key
         assert "lan_enabled" not in attrs
 
