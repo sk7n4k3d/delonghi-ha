@@ -187,6 +187,17 @@ So a PrimaDonna Soul counter that has not moved for a week is healthy, not
 stuck. `snapshot_age_min` is what tells that apart from a dead pipeline without
 log-diving.
 
+On DL-millcore the per-drink property names also lie, proven with controlled
+drinks across five weekly pushes ([#112](https://github.com/sk7n4k3d/delonghi-ha/issues/112)):
+Cappuccino Mix increments `d718_id16_hotwater`, hot water increments
+`d719_id22_tea`, `d717_id15_caprev` never moves, and `d703_tot_bev_w` is the
+white (milk-only) total, not water. The integration remaps those on the
+PrimaDonna split-totals layout only; whether an actual tea also lands in
+`d719` is untested, so the Teas sensor is unavailable on that layout instead
+of counting hot waters. `d551_cnt_coffee_fondi` is likewise the raw fill
+level behind the grounds-container percentage — it drops when you empty the
+container, so it is a measurement, not a lifetime count.
+
 Two deliberate details:
 
 - **The age is per counter, not per machine.** A total built by summing several

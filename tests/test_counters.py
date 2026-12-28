@@ -205,6 +205,54 @@ class TestPrimaDonnaSoulReal:
                 assert not key.startswith(p), f"leaked JSON prefix: {key}"
 
 
+class TestMillcoreCounterRemap:
+    """Issue #112: DL-millcore per-drink property names lie.
+
+    Controlled drinks across five weekly pushes on a PrimaDonna Soul:
+    Cappuccino Mix increments d718_id16_hotwater, hot water increments
+    d719_id22_tea, d717_id15_caprev never moves, and d703_tot_bev_w
+    tracks d715 hot milk exactly (white, not water).
+    """
+
+    def setup_method(self):
+        self.api = DeLonghiApi.__new__(DeLonghiApi)
+
+    def test_primadonna_shape_remaps_d717_d718_d719(self):
+        props = {
+            "d700_tot_bev_b": {"value": "1731"},
+            "d701_tot_bev_bw": {"value": "1173"},
+            "d702_tot_bev_other": {"value": "345"},
+            "d703_tot_bev_w": {"value": "361"},
+            "d715_id12_hotmilk": {"value": "361"},
+            "d717_id15_caprev": {"value": "0"},
+            "d718_id16_hotwater": {"value": "723"},
+            "d719_id22_tea": {"value": "124"},
+        }
+        counters = self.api.parse_counters(props)
+        assert counters["cappuccino_mix"] == 723  # d718, not d717
+        assert counters["hot_water"] == 124  # d719
+        # Actual tea is untested on this shape: no tea claim.
+        assert "tea" not in counters
+        assert counters["total_water_beverages"] == 361  # d703, white total
+        assert counters["computed_total"] == 1731 + 1173 + 345 + 361
+        sources = self.api.get_counter_sources()
+        assert sources["cappuccino_mix"] == ["d718_id16_hotwater"]
+        assert sources["hot_water"] == ["d719_id22_tea"]
+
+    def test_eletta_shape_keeps_name_mapping(self):
+        """No split totals -> d717/d718/d719 keep their named meaning."""
+        props = {
+            "d701_tot_bev_b": {"value": "1234"},
+            "d717_id15_caprev": {"value": "3"},
+            "d718_id16_hotwater": {"value": "150"},
+            "d719_id22_tea": {"value": "14"},
+        }
+        counters = self.api.parse_counters(props)
+        assert counters["cappuccino_mix"] == 3
+        assert counters["hot_water"] == 150
+        assert counters["tea"] == 14
+
+
 class TestCounterEdgeCases:
     """Edge cases in counter parsing."""
 

@@ -160,7 +160,7 @@ class TestCounterSensorScaling:
 
 
 class TestCounterSensorHonestLabels:
-    """Issue #112: d551 has no proven unit, d558 is a descale-warning counter."""
+    """Issue #112: d551 is a fill level, d558 is a descale-warning counter."""
 
     def test_grounds_count_has_no_unit(self):
         assert "unit" not in COUNTER_SENSORS["grounds_count"]
@@ -168,6 +168,18 @@ class TestCounterSensorHonestLabels:
         coord.data = {"counters": {"grounds_count": 0}}
         sensor = _make_counter_sensor(coord, "grounds_count")
         assert sensor._attr_native_unit_of_measurement is None
+
+    def test_grounds_count_is_a_measurement_not_total_increasing(self):
+        """d551 fell 1627 -> 346 when the container was emptied (#112)."""
+        assert COUNTER_SENSORS["grounds_count"]["name"] == "Grounds Container (raw)"
+        coord = MagicMock()
+        coord.data = {"counters": {"grounds_count": 346}}
+        sensor = _make_counter_sensor(coord, "grounds_count")
+        assert sensor._attr_state_class == SensorStateClass.MEASUREMENT
+
+    def test_total_water_beverages_is_labelled_white(self):
+        """d703_tot_bev_w tracked hot milk exactly; _w is white (#112)."""
+        assert COUNTER_SENSORS["total_water_beverages"]["name"] == "Total White Beverages"
 
     def test_beverages_since_descale_is_named_as_warning(self):
         assert COUNTER_SENSORS["beverages_since_descale"]["name"] == "Beverages Since Descale Warning"

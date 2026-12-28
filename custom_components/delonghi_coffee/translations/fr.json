@@ -140,7 +140,7 @@
         "name": "Utilisations profil grain 6"
       },
       "grounds_count": {
-        "name": "Compteur de marc (brut)"
+        "name": "Bac à marc (brut)"
       },
       "grounds_percentage": {
         "name": "Bac à marc"
@@ -182,7 +182,7 @@
         "name": "Total boissons noires+blanches"
       },
       "total_water_beverages": {
-        "name": "Total boissons eau"
+        "name": "Total boissons blanches"
       },
       "milk_clean_count": {
         "name": "Nettoyages lait"

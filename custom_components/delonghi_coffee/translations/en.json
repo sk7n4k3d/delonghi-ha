@@ -150,7 +150,7 @@
         "name": "Bean Profile 6 Uses"
       },
       "grounds_count": {
-        "name": "Grounds Count (raw)"
+        "name": "Grounds Container (raw)"
       },
       "grounds_percentage": {
         "name": "Grounds Container"
@@ -192,7 +192,7 @@
         "name": "Total Black+White Beverages"
       },
       "total_water_beverages": {
-        "name": "Total Water Beverages"
+        "name": "Total White Beverages"
       },
       "milk_clean_count": {
         "name": "Milk Cleans"
