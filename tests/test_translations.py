@@ -207,4 +207,5 @@ def test_issue112_counter_labels_are_honest():
     en = json.loads((TRANSLATIONS_DIR / "en.json").read_text(encoding="utf-8"))
     sensors = en["entity"]["sensor"]
     assert sensors["beverages_since_descale"]["name"] == "Beverages Since Descale Warning"
-    assert sensors["grounds_count"]["name"] == "Grounds Count (raw)"
+    assert sensors["grounds_count"]["name"] == "Grounds Container (raw)"
+    assert sensors["total_water_beverages"]["name"] == "Total White Beverages"

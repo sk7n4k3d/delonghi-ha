@@ -79,7 +79,9 @@ COUNTER_SENSORS: dict[str, dict[str, Any]] = {
     "beverages_aborted": {"name": "Aborted Brews", "icon": "mdi:cancel", "unit": "times"},
     "beverages_doubled": {"name": "Double Shots", "icon": "mdi:multiplication", "unit": "times"},
     # Maintenance
-    "grounds_count": {"name": "Grounds Count (raw)", "icon": "mdi:delete-variant"},
+    # d551 is the raw value behind grounds_percentage, not a lifetime count:
+    # it fell 1627 -> 346 when the container was emptied (#112).
+    "grounds_count": {"name": "Grounds Container (raw)", "icon": "mdi:delete-variant"},
     "grounds_percentage": {"name": "Grounds Container", "icon": "mdi:delete-variant", "unit": "%"},
     "descale_count": {"name": "Descales Done", "icon": "mdi:water-check", "unit": "times"},
     "descale_progress": {"name": "Descale Progress", "icon": "mdi:water-alert", "unit": "%"},
@@ -90,7 +92,9 @@ COUNTER_SENSORS: dict[str, dict[str, Any]] = {
     # PrimaDonna Soul specific totals
     "total_black_beverages": {"name": "Total Black Beverages", "icon": "mdi:coffee", "unit": "cups"},
     "total_bw_beverages": {"name": "Total Black+White Beverages", "icon": "mdi:coffee", "unit": "cups"},
-    "total_water_beverages": {"name": "Total Water Beverages", "icon": "mdi:water", "unit": "cups"},
+    # Key name is historical (entity-id continuity); d703_tot_bev_w is the
+    # white (milk-only) total on the PrimaDonna split layout (#112).
+    "total_water_beverages": {"name": "Total White Beverages", "icon": "mdi:cup", "unit": "cups"},
     "milk_clean_count": {"name": "Milk Cleans", "icon": "mdi:spray-bottle", "unit": "times"},
     "beverages_since_descale": {
         "name": "Beverages Since Descale Warning",
@@ -350,8 +354,9 @@ class DeLonghiApiUsageSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntit
         return {"calls_last_hour": self.coordinator.data.get("api_rate", 0)}
 
 
-# Percentage sensors that go down (not monotonically increasing)
-_MEASUREMENT_SENSORS = {"grounds_percentage", "descale_progress", "filter_percentage"}
+# Sensors that go down (not monotonically increasing): percentages, plus
+# grounds_count — the raw fill level behind grounds_percentage (#112).
+_MEASUREMENT_SENSORS = {"grounds_percentage", "grounds_count", "descale_progress", "filter_percentage"}
 
 
 class DeLonghiCounterSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity):
@@ -380,7 +385,7 @@ class DeLonghiCounterSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity
         self._attr_device_info = _device_info(dsn, model, device_name, sw_version)
         if self._scale:
             self._attr_suggested_display_precision = 1
-        # Percentage sensors go up and down — use MEASUREMENT, not TOTAL_INCREASING
+        # Fill/percentage sensors go up and down — MEASUREMENT, not TOTAL_INCREASING
         if counter_key in _MEASUREMENT_SENSORS:
             self._attr_state_class = SensorStateClass.MEASUREMENT
         else:

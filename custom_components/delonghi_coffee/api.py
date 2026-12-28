@@ -1443,7 +1443,9 @@ class DeLonghiApi:
 
         1. **Total beverage property**: Eletta Explore exposes `d701_tot_bev_b`
            (the total). PrimaDonna Soul splits it into `d700_tot_bev_b` (black),
-           `d701_tot_bev_bw` (black+white) and `d703_tot_bev_w` (water).
+           `d701_tot_bev_bw` (black+white) and `d703_tot_bev_w` (white —
+           milk-only drinks; it tracked `d715` hot milk exactly across five
+           weekly pushes in #112, so the `_w` is white, not water).
 
         2. **d702 / d733-d740 shape**: on Eletta these are *JSON aggregates*
            with sub-keys like `tot_custom_b_bw`. On PrimaDonna Soul they are
@@ -1477,7 +1479,9 @@ class DeLonghiApi:
 
         # --- Simple integer counters ---
         counter_map: dict[str, str] = {
-            # Totals — Eletta has d701_tot_bev_b; PrimaDonna has d700 / d701_bw / d703
+            # Totals — Eletta has d701_tot_bev_b; PrimaDonna has d700 / d701_bw / d703.
+            # The d703 key keeps its historical name so existing entity ids and
+            # automations survive; the sensor label says "white" (see above).
             "d700_tot_bev_b": "total_black_beverages",
             "d701_tot_bev_b": "total_beverages",
             "d701_tot_bev_bw": "total_bw_beverages",
@@ -1523,6 +1527,20 @@ class DeLonghiApi:
             "d557_milk_cln_cnt": "milk_clean_count",
             "d558_bev_cnt_desc_on": "beverages_since_descale",
         }
+        # DL-millcore (PrimaDonna Soul) per-drink property names lie (#112).
+        # Controlled drinks across five weekly pushes proved: Cappuccino Mix
+        # increments d718_id16_hotwater (exactly tracking d701_bw), hot water
+        # increments d719_id22_tea (and d702 other), and d717_id15_caprev
+        # never moves. Whether an actual tea also lands in d719 is untested,
+        # so on this shape d719 feeds hot_water and tea stays unavailable
+        # rather than claiming hot waters are teas. Other shapes (Eletta)
+        # keep the name-based mapping — no equivalent measurement there.
+        # The split totals are the shape marker: d700 + d701_bw only exist
+        # on the PrimaDonna layout.
+        if "d700_tot_bev_b" in props and "d701_tot_bev_bw" in props:
+            counter_map.pop("d717_id15_caprev", None)
+            counter_map["d718_id16_hotwater"] = "cappuccino_mix"
+            counter_map["d719_id22_tea"] = "hot_water"
         for prop_name, friendly in counter_map.items():
             if prop_name in props:
                 val = props[prop_name].get("value")
@@ -1616,14 +1634,14 @@ class DeLonghiApi:
 
         # --- Computed total — sum all beverage categories ---
         # Real user data (issue #3) proves d700 and d701_bw are SEPARATE on PrimaDonna:
-        #   jostrasser: d700=4827(black), d701_bw=34(milk), d702=916(other), d703=3(water)
-        #   lodzen:     d700=52(black),   d701_bw=15(milk), d702=0(other),   d703=8(water)
+        #   jostrasser: d700=4827(black), d701_bw=34(milk), d702=916(other), d703=3(white)
+        #   lodzen:     d700=52(black),   d701_bw=15(milk), d702=0(other),   d703=8(white)
         # Eletta: d701_tot_bev_b is THE total (no d700 property exists).
         if "total_beverages" in counters:
             # Eletta: d701 is the total; water is separate.
             total_parts = ["total_beverages", "total_water_beverages"]
         else:
-            # PrimaDonna: d700(black) + d701_bw(with milk) + d703(water).
+            # PrimaDonna: d700(black) + d701_bw(with milk) + d703(white).
             total_parts = ["total_black_beverages", "total_bw_beverages", "total_water_beverages"]
         computed_total = 0
         has_parts = False
