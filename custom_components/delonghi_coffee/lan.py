@@ -495,6 +495,11 @@ class DeLonghiLanServer:
         return not self._pending.empty()
 
     @property
+    def queue_depth(self) -> int:
+        """Number of commands still waiting for the machine to fetch them."""
+        return self._pending.qsize()
+
+    @property
     def session(self) -> LanSession | None:
         return self._session
 

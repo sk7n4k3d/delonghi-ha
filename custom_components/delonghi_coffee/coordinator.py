@@ -57,6 +57,21 @@ LAN_MONITOR_PROPERTIES: tuple[str, ...] = ("d302_monitor_machine", "d302_monitor
 # and never re-queued.
 LAN_COMMAND_PROPERTIES: frozenset[str] = frozenset({"data_request", "app_data_request"})
 
+# Issue #115 follow-up: monitor states that mean a beverage cycle is
+# physically running. Extraction can also move the progress bytes while
+# the state byte still reads Ready (issue #83), so the brew-start check
+# treats Ready + progress > 0 as brewing evidence too.
+BREW_ACTIVE_STATES: frozenset[str] = frozenset(
+    {
+        "Brewing",
+        "Preparing Milk",
+        "Preparing Milk Alt",
+        "Preparing Chocolate",
+        "Dispensing Hot Water",
+        "Cleaning Milk System",
+    }
+)
+
 # Issue #114: the bean-slot properties api.parse_bean_systems reads
 # (``d250_beansystem_0`` … ``d256_beansystem_6``). A LAN push of one of these
 # is the machine's freshest word about that slot, so it can refresh the Bean
@@ -221,6 +236,9 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # no-monitor clock covers a session that never pushed a frame since
         # startup; backoff resets on the next real monitor push.
         self._lan_no_monitor_since: float | None = None
+        # Issue #115 follow-up — warn once per queued command when brewing
+        # starts before the machine has fetched that command.
+        self._brew_pending_warned: bool = False
         self._lan_reregister_next_at: float = 0.0
         self._lan_reregister_backoff: float = LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS
         # Issue #46 — pause before the single retry of a failed cloud fetch.
@@ -1491,6 +1509,49 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._cached_beans = merged
         return merged
 
+    @staticmethod
+    def _brewing_evidence(state: Any, progress: Any) -> bool:
+        """True when a monitor snapshot shows a beverage cycle running."""
+        if state in BREW_ACTIVE_STATES:
+            return True
+        return state == "Ready" and isinstance(progress, (int, float)) and progress > 0
+
+    def _warn_brew_started_with_pending_command(
+        self, before_state: Any, before_progress: Any, overlay: dict[str, Any]
+    ) -> None:
+        """Warn when brewing starts while a LAN command awaits pickup (#115).
+
+        A command still sitting in the LAN queue has not been fetched by
+        the machine, so it cannot be the cycle the monitor just started
+        showing. On 2026-12-29 a short brew began 12 s before the first
+        poll that fetched the queued Long Coffee — with this warning the
+        next occurrence is identifiable from the log alone, without
+        reconstructing poll timing by hand. Once per queued episode:
+        the flag re-arms when the queue drains.
+        """
+        server = self._lan_server
+        if server is None:
+            return
+        if not getattr(server, "has_pending", False):
+            self._brew_pending_warned = False
+            return
+        if self._brew_pending_warned:
+            return
+        if not self._brewing_evidence(overlay.get("machine_state"), overlay.get("progress")):
+            return
+        if self._brewing_evidence(before_state, before_progress):
+            return
+        self._brew_pending_warned = True
+        depth = getattr(server, "queue_depth", None)
+        _LAN_LOGGER.warning(
+            "Brewing started (state %s, progress %s) while a LAN command is still "
+            "queued awaiting pickup (queue_depth=%s) — the cycle in progress did "
+            "not come from the queued command (issue #115)",
+            overlay.get("machine_state"),
+            overlay.get("progress"),
+            depth if isinstance(depth, int) else "unknown",
+        )
+
     async def _on_lan_property(self, data: dict[str, Any]) -> None:
         """Callback invoked when the machine pushes a decrypted datapoint.
 
@@ -1558,6 +1619,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             pushed_monitor = any(name in LAN_MONITOR_PROPERTIES for name, _ in cached)
             if pushed_monitor:
                 before = merged.get("machine_state")
+                before_progress = merged.get("monitor_progress")
                 overlay = self._lan_monitor_status()
                 if overlay:
                     # Only a newly pushed, valid frame can advance this clock;
@@ -1590,6 +1652,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._lan_reregister_backoff = LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS
                     if merged.get("machine_state") != before:
                         _LAN_LOGGER.info("LAN monitor: machine state %s → %s", before, merged.get("machine_state"))
+                    self._warn_brew_started_with_pending_command(before, before_progress, overlay)
                     # Keep the automatic target in sync with the LAN-published
                     # monitor so resolve() and the published observation agree
                     # (numanx11 #79 r3). Explicit choice wins; a cloud/monitor
