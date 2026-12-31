@@ -32,6 +32,7 @@ from .const import (
     LAN_MONITOR_MAX_AGE_SECONDS,
     LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS,
     LAN_MONITOR_REREGISTER_BACKOFF_MAX_SECONDS,
+    LAN_PENDING_RECOVERY_BLOCK_SECONDS,
     LAN_SESSION_STALE_SECONDS,
     MONITOR_STALE_TIMEOUT,
     MQTT_KEEPALIVE_INTERVAL,
@@ -1364,16 +1365,31 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         monitor pushes (issue #148 follow-up).
 
         All of: session alive (command polling healthy — a dead session
-        already re-opens through the stale path), no monitor frame for
-        longer than LAN_MONITOR_MAX_AGE_SECONDS, cloud monitor stale too
-        (a fresh cloud frame means the state is known; no need to churn
-        the registration), no queued command to delay, and the backoff
-        since the last attempt has elapsed. Normal standby satisfies the
-        age conditions — the machine simply does not push in standby — so
-        attempts there are bounded by the backoff, not eliminated.
+        already re-opens through the stale path, a poll-stalled one
+        through the poll-stall path), no monitor frame for longer than
+        LAN_MONITOR_MAX_AGE_SECONDS, cloud monitor stale too (a fresh
+        cloud frame means the state is known; no need to churn the
+        registration), no freshly queued command to delay, and the
+        backoff since the last attempt has elapsed. Normal standby
+        satisfies the age conditions — the machine simply does not push
+        in standby — so attempts there are bounded by the backoff, not
+        eliminated.
+
+        A queued command only vetoes while it can still be picked up:
+        past LAN_PENDING_RECOVERY_BLOCK_SECONDS the module has stopped
+        collecting (the frame is dropped at delivery or superseded by
+        the fresh monitor request recovery queues), so it no longer
+        blocks — on 2026-12-30 one uncollected 0x75 vetoed every retry
+        for 5 h 52 (issue #148).
         """
         if server.has_pending:
-            return False
+            pending_age = server.pending_age()
+            if pending_age is None or pending_age <= LAN_PENDING_RECOVERY_BLOCK_SECONDS:
+                _LAN_LOGGER.debug(
+                    "Monitor recovery skipped: command queued %s ago awaiting pickup",
+                    "just now" if pending_age is None else f"{pending_age:.0f}s",
+                )
+                return False
         now = monotonic()
         reference = self._lan_monitor_received_at
         if reference is None:
@@ -1419,6 +1435,22 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 server.reset_session()
                 self._lan_active = False
                 await self._lan_open_session()
+            elif not server.is_polling_alive(LAN_SESSION_STALE_SECONDS):
+                # Handshakes still complete, so is_session_alive calls
+                # this session healthy — but the module has not fetched
+                # the command queue or pushed data for a full stale
+                # interval: the issue #148 stall signature (71
+                # handshakes, zero polls, on 2026-12-30). Re-open the
+                # session like the stale path; without this branch the
+                # stall is invisible and the freeze lasts for hours.
+                _LAN_LOGGER.warning(
+                    "LAN poll stall (handshakes continue but no command poll or push for >%.0fs) — "
+                    "dropping keys, re-opening with POST on next tick",
+                    LAN_SESSION_STALE_SECONDS,
+                )
+                server.reset_session()
+                self._lan_active = False
+                await self._lan_open_session()
             elif self._lan_monitor_recovery_due(server):
                 # Polling healthy, monitor pushes dead, cloud frozen
                 # (issue #148). Field test on 1.9.20: re-registration
@@ -1444,6 +1476,15 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     LAN_MONITOR_MAX_AGE_SECONDS / 60,
                     self._lan_reregister_backoff / 60,
                 )
+                if server.has_pending:
+                    # _lan_monitor_recovery_due let this through: the
+                    # queued frame is older than the pickup bound, so
+                    # the module stopped collecting it — say so once,
+                    # or the override looks like a lost command.
+                    _LAN_LOGGER.warning(
+                        "Monitor recovery proceeding despite a command queued for %.0fs without pickup (issue #148)",
+                        server.pending_age() or 0.0,
+                    )
                 self._lan_reregister_next_at = monotonic() + self._lan_reregister_backoff
                 self._lan_reregister_backoff = min(
                     self._lan_reregister_backoff * 2, LAN_MONITOR_REREGISTER_BACKOFF_MAX_SECONDS
