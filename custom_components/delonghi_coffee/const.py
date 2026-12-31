@@ -195,6 +195,20 @@ LAN_MONITOR_MAX_AGE_SECONDS: Final = 2700.0
 # range for a first bound.
 LAN_BREW_QUEUE_TTL_SECONDS: Final = 120.0
 
+# How long a queued command may keep vetoing the monitor recovery
+# (issue #148). The recovery path refuses to churn the registration
+# while a command waits for pickup, so a healthy fetch is never
+# delayed — but a frame queued behind a module that stopped polling
+# is never collected at all: on 2026-12-30 the 0x75 queued at 16:11
+# sat in the queue and vetoed every recovery retry for 5 h 52. Past
+# this bound the frame can no longer serve its purpose anyway — a
+# brew is dropped at delivery by LAN_BREW_QUEUE_TTL_SECONDS (same
+# bound) and a monitor request is superseded by the fresh one the
+# recovery itself queues — so it stops vetoing and recovery proceeds.
+# Healthy pickup is ~20 s worst case (see the queue TTL above), so
+# 120 s never unblocks a command the module was about to fetch.
+LAN_PENDING_RECOVERY_BLOCK_SECONDS: Final = 120.0
+
 # Issue #148 follow-up: command polling can stay healthy while monitor
 # pushes stop entirely (machine switched on at the panel, HA frozen on
 # "Off" for hours; reloading the integration — i.e. a fresh registration —

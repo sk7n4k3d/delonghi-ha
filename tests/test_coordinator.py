@@ -104,6 +104,8 @@ def _make_lan_server(alive: bool = True):
     server = MagicMock()
     server.session = object()
     server.is_session_alive = MagicMock(return_value=alive)
+    server.is_polling_alive = MagicMock(return_value=True)
+    server.pending_age = MagicMock(return_value=None)
     server.enqueue_command = AsyncMock()
     return server
 
@@ -1634,9 +1636,38 @@ class TestLanMonitorOverlay:
     def test_no_reregister_with_queued_command(self):
         coord = self._recovery_coord()
         coord._lan_server.has_pending = True
+        # Freshly queued: pickup is still expected, recovery must wait.
+        coord._lan_server.pending_age = MagicMock(return_value=5.0)
         with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
             _run(coord._lan_session_tick(None))
         coord._lan_server.reset_session.assert_not_called()
+
+    def test_reregister_despite_wedged_queued_command(self):
+        """#148 D2: on 2026-12-30 a 0x75 the module never collected sat
+        in the queue and vetoed every recovery retry for 5 h 52. A
+        command queued past the pickup bound must stop vetoing."""
+        coord = self._recovery_coord()
+        coord._lan_server.has_pending = True
+        coord._lan_server.pending_age = MagicMock(return_value=5 * 3600.0 + 52 * 60.0)
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_server.reset_session.assert_called_once()
+        coord._lan_open_session.assert_awaited_once()
+        coord.send_command_lan.assert_awaited_once_with(b"\x0d\x05\x75\x0f\xda\x25")
+
+    def test_poll_stall_reopens_session(self):
+        """#148 D1: handshakes keep is_session_alive true while the
+        module never polls — the tick must detect the stall on the
+        poll clock and re-open, not sit in the keep-alive branch."""
+        coord = self._recovery_coord()
+        coord._lan_server.is_polling_alive = MagicMock(return_value=False)
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_server.reset_session.assert_called_once()
+        coord._lan_open_session.assert_awaited_once()
+        # The stall path only re-opens; queueing a monitor request is
+        # the recovery branch's job, not this one's.
+        coord.send_command_lan.assert_not_awaited()
 
     def test_monitor_push_rearms_reregister_backoff(self):
         coord = self._recovery_coord()

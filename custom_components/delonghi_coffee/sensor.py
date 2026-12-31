@@ -306,7 +306,12 @@ class DeLonghiLanDiagnosticSensor(CoordinatorEntity[DeLonghiCoordinator], Sensor
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         server = self.coordinator._lan_server  # noqa: SLF001
-        return {"last_lan_activity": server.last_activity_utc if server is not None else None}
+        return {
+            "last_lan_activity": server.last_activity_utc if server is not None else None,
+            # Poll/push freshness without handshakes: the gap between
+            # the two is the issue #148 poll-stall signature.
+            "last_lan_poll": server.last_poll_utc if server is not None else None,
+        }
 
 
 class DeLonghiApiUsageSensor(CoordinatorEntity[DeLonghiCoordinator], SensorEntity):

@@ -421,8 +421,22 @@ class DeLonghiLanServer:
         self._last_activity: float | None = None
         self._activity_epoch = 0
         self.last_activity_utc: str | None = None
+        # Last time the device actually used the data plane — fetched
+        # the command queue or pushed a datapoint. Handshakes do NOT
+        # refresh this: in the issue #148 stalls the module kept
+        # handshaking (71 handshakes in one window, 546 over ~35 h)
+        # while never polling again, and _last_activity alone could
+        # not tell a healthy session from a wedged one (see
+        # is_polling_alive).
+        self._last_poll: float | None = None
+        self.last_poll_utc: str | None = None
         self._seq = 0
         self._pending: asyncio.Queue[tuple[dict[str, Any], asyncio.Event]] = asyncio.Queue()
+        # When the oldest queued command was enqueued (the queue is
+        # FIFO, so this is the head item's wait). Lets the coordinator
+        # tell a command about to be fetched from one wedged behind a
+        # module that stopped polling (issue #148).
+        self._pending_since: float | None = None
         self._app: Any | None = None
         self._runner: Any | None = None
         self._site: Any | None = None
@@ -475,6 +489,8 @@ class DeLonghiLanServer:
         self._session = None
         self._seq = 0
         self._last_activity = 0.0
+        self._last_poll = None
+        self.last_poll_utc = None
         self._activity_epoch += 1
 
     @property
@@ -489,10 +505,30 @@ class DeLonghiLanServer:
         self._last_activity = now
         self.last_activity_utc = datetime.now(UTC).isoformat()
 
+    def _record_poll_activity(self) -> None:
+        """Note real data-plane use: a command poll or a datapoint push.
+
+        Handshakes deliberately never call this — see is_polling_alive.
+        """
+        self._last_poll = time.monotonic()
+        self.last_poll_utc = datetime.now(UTC).isoformat()
+
     @property
     def has_pending(self) -> bool:
         """True while commands are queued — drives the local_reg notify flag."""
         return not self._pending.empty()
+
+    def pending_age(self) -> float | None:
+        """Seconds the oldest queued command has waited for pickup.
+
+        None when the queue is empty. The timestamp is set when the
+        queue goes from empty to non-empty and cleared when it drains;
+        items behind the head are younger than this, so the value is
+        the head's wait and an upper bound for the rest.
+        """
+        if self._pending_since is None:
+            return None
+        return time.monotonic() - self._pending_since
 
     @property
     def queue_depth(self) -> int:
@@ -515,6 +551,22 @@ class DeLonghiLanServer:
             return False
         return (time.monotonic() - self._last_activity) <= max_age
 
+    def is_polling_alive(self, max_age: float) -> bool:
+        """Return True when the device fetched commands or pushed data
+        within the last ``max_age`` seconds.
+
+        Unlike is_session_alive, handshakes do NOT count: in the issue
+        #148 stalls the module kept completing handshakes while never
+        polling commands.json again, so plain activity could not
+        distinguish a healthy session from a wedged one. A fresh
+        handshake still opens one ``max_age`` window for the new
+        session's first poll (see _handle_handshake) — later
+        handshakes never extend it.
+        """
+        if self._session is None or self._last_poll is None:
+            return False
+        return (time.monotonic() - self._last_poll) <= max_age
+
     @property
     def seq(self) -> int:
         return self._seq
@@ -527,6 +579,8 @@ class DeLonghiLanServer:
         """Queue a command and return an event set when the machine fetches it."""
         if fetched is None:
             fetched = asyncio.Event()
+        if self._pending.empty():
+            self._pending_since = time.monotonic()
         await self._pending.put((data, fetched))
         return fetched
 
@@ -696,6 +750,13 @@ class DeLonghiLanServer:
             self._seq = 0
             self._last_handshake_time1[peer_norm] = time_1
             self._record_activity()
+            if self._last_poll is None:
+                # Open the poll-freshness window for the new session:
+                # the device gets one stale interval to produce its
+                # first poll or push. Later handshakes must NOT renew
+                # this — a module that handshakes forever without
+                # polling is exactly the issue #148 stall.
+                self._record_poll_activity()
 
         _LAN_LOGGER.info(
             "handshake ok (dsn=%s peer=%s time_1=%d time_2=%d)",
@@ -737,10 +798,13 @@ class DeLonghiLanServer:
             if session is None:
                 return web.json_response({"enc": "", "sign": "", "seq": self._seq})
             self._record_activity()
+            self._record_poll_activity()
             try:
                 queued = self._pending.get_nowait()
             except asyncio.QueueEmpty:
                 queued = None
+            if queued is not None and self._pending.empty():
+                self._pending_since = None
             self._seq += 1
             current_seq = self._seq
 
@@ -810,7 +874,10 @@ class DeLonghiLanServer:
             # is_session_alive() doesn't declare a live-but-pushing device
             # stale (observed on ECAM610.75: pushes every 12s-minutes while
             # command polls aren't observable in logs, audit 2026-10-03).
+            # It is also real data-plane use, so it counts for the
+            # poll-stall detector too (issue #148).
             self._record_activity()
+            self._record_poll_activity()
 
         try:
             data = json.loads(plaintext.decode("utf-8"))
@@ -838,6 +905,8 @@ class DeLonghiLanServer:
                 "dsn": self._config.dsn,
                 "seq": self._seq,
                 "queue_depth": self._pending.qsize(),
+                "last_poll_utc": self.last_poll_utc,
+                "pending_age_seconds": self.pending_age(),
             }
         )
 
