@@ -194,9 +194,12 @@ def _register_services(hass: HomeAssistant) -> None:
             raise HAError(str(err)) from err
 
     async def handle_cancel_brew(call) -> None:  # noqa: ANN001
-        api, coord, dsn = _resolve_target(hass, call)
+        _api, coord, _dsn = _resolve_target(hass, call)
         try:
-            await hass.async_add_executor_job(api.cancel_brew, dsn)
+            # Issue #159: route through the coordinator so the cancel is
+            # delivered LAN-first like brews; the cloud api.cancel_brew
+            # remains the coordinator's own fallback.
+            await coord.async_cancel_brew()
             with contextlib.suppress(AttributeError):
                 await coord.async_refresh_after_command(duration_s=60.0)
         except (DeLonghiApiError, DeLonghiAuthError) as err:

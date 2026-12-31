@@ -98,6 +98,9 @@ def _make_fake_coord():
     coord = MagicMock()
     coord.async_config_entry_first_refresh = AsyncMock()
     coord.async_refresh_after_command = AsyncMock()
+    # Issue #159: the cancel_brew service delegates to the coordinator
+    # (LAN-first delivery); the cloud call is the coordinator's fallback.
+    coord.async_cancel_brew = AsyncMock(return_value=True)
     coord.selected_profile = None
     coord.diagnostic_mode = False
     # Issue #78: services resolve the profile via resolve_profile(); mirror it.
@@ -513,24 +516,26 @@ class TestCancelBrewService:
         coord = _make_fake_coord()
         _run_setup_entry(hass, entry, api, coord)
         services = _collect_services(hass)
-        return hass, api, services["cancel_brew"]
+        return hass, api, coord, services["cancel_brew"]
 
-    def test_cancel_brew_calls_api(self):
-        hass, api, handler = self._setup()
+    def test_cancel_brew_routes_through_coordinator(self):
+        """Issue #159: the service no longer calls the cloud API directly."""
+        hass, api, coord, handler = self._setup()
         call = MagicMock()
         call.data = {}
         _run(handler(call))
-        api.cancel_brew.assert_called_once_with("DSN-ABC")
+        coord.async_cancel_brew.assert_awaited_once_with()
+        api.cancel_brew.assert_not_called()
 
     def test_cancel_brew_api_error_raises_home_assistant_error(self):
-        hass, api, handler = self._setup()
-        api.cancel_brew.side_effect = DeLonghiApiError("nope")
+        hass, api, coord, handler = self._setup()
+        coord.async_cancel_brew.side_effect = DeLonghiApiError("nope")
         with pytest.raises(HomeAssistantError, match="nope"):
             _run(handler(MagicMock(data={})))
 
     def test_cancel_brew_auth_error_raises_home_assistant_error(self):
-        hass, api, handler = self._setup()
-        api.cancel_brew.side_effect = DeLonghiAuthError("401")
+        hass, api, coord, handler = self._setup()
+        coord.async_cancel_brew.side_effect = DeLonghiAuthError("401")
         with pytest.raises(HomeAssistantError, match="401"):
             _run(handler(MagicMock(data={})))
 

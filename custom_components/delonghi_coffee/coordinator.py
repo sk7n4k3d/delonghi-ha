@@ -192,6 +192,36 @@ class BrewReceipt(asyncio.Event):
         super().set()
 
 
+class QueuedCommandReceipt(asyncio.Event):
+    """Fetch marker carrying the #148 queue TTL for non-brew LAN commands.
+
+    The LAN poll handler consults ``should_deliver`` generically: a queued
+    command whose marker reports False is dropped and a heartbeat is
+    served instead. ``BrewReceipt`` carries that guard for brews, but its
+    snapshot is wired to the brew acknowledgement — a plain command
+    (cancel, issue #159) needs the same age bound without the brew
+    baggage, so it never starts an operation long after it was requested.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.queued_at = monotonic()
+        self._expiry_logged = False
+
+    def should_deliver(self) -> bool:
+        age = monotonic() - self.queued_at
+        if age > LAN_BREW_QUEUE_TTL_SECONDS:
+            if not self._expiry_logged:
+                self._expiry_logged = True
+                _LOGGER.warning(
+                    "Dropping queued LAN command: waited %.0fs for pickup, over the %.0fs limit (issue #148)",
+                    age,
+                    LAN_BREW_QUEUE_TTL_SECONDS,
+                )
+            return False
+        return True
+
+
 class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Coordinator to fetch data from De'Longhi machine.
 
@@ -570,6 +600,24 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return True, fetched
         sent = await self.hass.async_add_executor_job(self.api.send_command, self.dsn, brew_cmd)
         return sent, None
+
+    async def async_cancel_brew(self) -> bool:
+        """Cancel the current operation, LAN-first with cloud fallback.
+
+        Issue #159: on DL-millcore the machine ignores the cancel pushed
+        through the cloud ``data_request`` — the same reason brews go
+        LAN-first (issue #50) — so the cancel frame is queued on the LAN
+        socket whenever the session is alive. The frame is byte-identical
+        to the one the cloud path has always sent; only the transport
+        changes. The #148 queue TTL applies, so a cancel the module never
+        picks up is dropped instead of landing minutes later on whatever
+        operation happens to be running by then.
+        """
+        cancel_cmd = self.api.build_cancel_command()
+        if await self.send_command_lan(cancel_cmd, ttl_guard=True):
+            _LOGGER.info("Cancel queued on LAN socket (cloud data_request skipped)")
+            return True
+        return await self.hass.async_add_executor_job(self.api.cancel_brew, self.dsn)
 
     async def async_brew(self, beverage_key: str, profile: int) -> bool:
         """Build a brew command from the machine recipe and deliver it.
@@ -1766,6 +1814,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         brew: bool = False,
         shape: bool | None = None,
         retry_guard: Callable[[], bool] | None = None,
+        ttl_guard: bool = False,
     ) -> bool | asyncio.Event:
         """Enqueue an ECAM command for delivery on the next device LAN poll.
 
@@ -1778,6 +1827,11 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         the Ayla ``properties[].property`` envelope. An explicit ``shape``
         also selects a single packet shape for non-brew diagnostic commands;
         None retains the existing compatibility pair for data_request.
+
+        With ``ttl_guard`` the non-brew branches queue a
+        ``QueuedCommandReceipt`` instead of a bare event, so the #148
+        queue TTL drops the command if the module never picks it up.
+        Brews carry their own receipt and ignore the flag.
         """
         server = self._lan_server
         if server is None or server.session is None:
@@ -1826,7 +1880,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     }
                 )
             payload = {"properties": props}
-            fetched = await server.enqueue_command(payload)
+            fetched = await server.enqueue_command(payload, fetched=QueuedCommandReceipt() if ttl_guard else None)
             _LAN_LOGGER.info(
                 "LAN command queued (both shapes): property=%s ecam=%s",
                 property_name,
@@ -1848,7 +1902,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 }
             ]
         }
-        fetched = await server.enqueue_command(payload)
+        fetched = await server.enqueue_command(payload, fetched=QueuedCommandReceipt() if ttl_guard else None)
         _LAN_LOGGER.info(
             "LAN command queued: property=%s ecam=%s (app_id=%s)",
             property_name,

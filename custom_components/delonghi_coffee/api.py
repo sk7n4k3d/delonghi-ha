@@ -1982,11 +1982,21 @@ class DeLonghiApi:
     # No @_retry here: send_command already carries the retry/backoff logic.
     # Stacking a second @_retry would multiply attempts (up to 9 POSTs) and
     # could replay the command several times (F-API-02).
-    def cancel_brew(self, dsn: str) -> bool:
-        """Cancel the current brew/operation. Send ECAM 0x8F Cancel Command."""
+    @staticmethod
+    def build_cancel_command() -> bytes:
+        """Build the ECAM 0x8F Cancel Command frame.
+
+        Shared by the cloud path (``cancel_brew``) and the coordinator's
+        LAN-first path (issue #159) so both transports carry the exact
+        same bytes.
+        """
         # len = total(5) - 1 = 4: [0x0D][0x04][0x8F] + CRC(2)
         cancel_body = bytes([0x0D, 0x04, 0x8F])
-        cancel_cmd = cancel_body + self._crc16(cancel_body)
+        return cancel_body + DeLonghiApi._crc16(cancel_body)
+
+    def cancel_brew(self, dsn: str) -> bool:
+        """Cancel the current brew/operation. Send ECAM 0x8F Cancel Command."""
+        cancel_cmd = self.build_cancel_command()
         _LOGGER.info("Sending CANCEL command to %s", dsn)
         return self.send_command(dsn, cancel_cmd)
 
