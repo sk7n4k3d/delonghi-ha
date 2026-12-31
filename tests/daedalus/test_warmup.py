@@ -1,4 +1,4 @@
-"""Exercise the EU Aromatic action without contacting a broker or appliance."""
+"""Exercise the EU warm-up action without contacting a broker or appliance."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from custom_components.delonghi_daedalus import cloud, warmup, warmup_action, wa
 from custom_components.delonghi_daedalus.const import (
     AWS_REST_BASE_URL_PROD,
     CONF_AROMATIC_WARMUP,
+    CONF_MODEL,
     CONF_POOL,
     CONF_SERIAL_NUMBER,
     CONF_SESSION_TOKEN,
@@ -38,10 +39,25 @@ def test_resolve_only_owned_device_from_eu_endpoint(monkeypatch):
     monkeypatch.setattr(cloud, "_fetch_devices", fetch)
     session = object()
 
-    assert asyncio.run(warmup.resolve_owned_aromatic(session, serial=_SERIAL, jwt="test-token")) == _THING
+    assert asyncio.run(warmup.resolve_owned_aromatic(session, serial=_SERIAL, jwt="test-token")) == (
+        _THING,
+        "ECAM63070",
+    )
     fetch.assert_awaited_once_with(
         session, url=f"{AWS_REST_BASE_URL_PROD}devices", jwt="test-token", allow_redirects=False
     )
+
+
+@pytest.mark.parametrize("machine_model", ["ECAM47070", "ECAM470.70", "ECAM470-70"])
+def test_resolve_accepts_eletta_ultra_model(monkeypatch, machine_model):
+    fetch = AsyncMock(return_value={"ownedByMe": [{**_DEVICE, "machineModel": machine_model}]})
+    monkeypatch.setattr(cloud, "_fetch_devices", fetch)
+
+    assert asyncio.run(warmup.resolve_owned_aromatic(Mock(), serial=_SERIAL, jwt="test-token")) == (
+        _THING,
+        "ECAM47070",
+    )
+    fetch.assert_awaited_once()
 
 
 @pytest.mark.parametrize(
@@ -51,6 +67,7 @@ def test_resolve_only_owned_device_from_eu_endpoint(monkeypatch):
         {"ownedByMe": [_DEVICE, {**_DEVICE, "machineName": "another-machine"}]},
         {"ownedByMe": [{**_DEVICE, "serialNumber": "other-serial"}]},
         {"ownedByMe": [{**_DEVICE, "machineModel": "ECAM63075"}]},
+        {"ownedByMe": [{**_DEVICE, "machineModel": "ECAM47080"}]},
         {"ownedByMe": [{**_DEVICE, "machineModel": "PrimaDonna Aromatic"}]},
         {"ownedByMe": [{**_DEVICE, "machineName": "a/commands/+"}]},
     ],
@@ -192,6 +209,7 @@ def service(monkeypatch):
         state=warmup_action.ConfigEntryState.LOADED,
         data={
             CONF_AROMATIC_WARMUP: True,
+            CONF_MODEL: "ECAM63070",
             CONF_POOL: GIGYA_POOL_EU,
             CONF_SERIAL_NUMBER: _SERIAL,
             CONF_SESSION_TOKEN: "test-owner-session",
@@ -208,7 +226,7 @@ def service(monkeypatch):
     hass = SimpleNamespace(data={}, config_entries=config_entries, services=Mock(), auth=auth)
     api = SimpleNamespace(refresh_jwt=AsyncMock(return_value="test-jwt"), http_session=object(), close=AsyncMock())
     monkeypatch.setattr(warmup_action, "DaedalusApi", Mock(return_value=api))
-    resolve = AsyncMock(return_value=_THING)
+    resolve = AsyncMock(return_value=(_THING, "ECAM63070"))
     monkeypatch.setattr(warmup_action, "resolve_owned_aromatic", resolve)
     client = Mock(verify_firmware=AsyncMock(), warm_up=AsyncMock())
     monkeypatch.setattr(warmup_action, "WarmupClient", Mock(return_value=client))
@@ -423,6 +441,27 @@ def test_warmup_requires_each_physically_verified_firmware_version(changed):
     client.fetch.assert_awaited_once_with(timeout=10)
 
 
+@pytest.mark.parametrize("changed", ["FWUIVersion", "FWMainboardVersion", "FWWiFiVersion"])
+def test_eletta_ultra_warmup_does_not_gate_firmware_version(changed):
+    firmware = {"FWUIVersion": "1.2.0", "FWMainboardVersion": "1.2.0", "FWWiFiVersion": "2.5.3"}
+    firmware[changed] = "0.0.0"
+    client = WarmupClient(Mock(), thing_name=_THING, jwt="test-token")
+    client.fetch = AsyncMock(return_value={"MachineCapabilities": {"state": {"reported": firmware}}})
+
+    asyncio.run(client.verify_firmware("ECAM47070"))
+    client.fetch.assert_awaited_once_with(timeout=10)
+
+
+def test_aromatic_firmware_gate_applies_when_model_is_passed():
+    firmware = {"FWUIVersion": "1.2.0", "FWMainboardVersion": "1.2.0", "FWWiFiVersion": "0.0.0"}
+    client = WarmupClient(Mock(), thing_name=_THING, jwt="test-token")
+    client.fetch = AsyncMock(return_value={"MachineCapabilities": {"state": {"reported": firmware}}})
+
+    with pytest.raises(WarmupError, match=r"Warm-up requires UI 1\.2\.0.*No warm-up command was sent"):
+        asyncio.run(client.verify_firmware("ECAM63070"))
+    client.fetch.assert_awaited_once_with(timeout=10)
+
+
 def test_firmware_check_reports_missing_capabilities_on_partial_fetch():
     client = WarmupClient(Mock(), thing_name=_THING, jwt="test-token")
     client.fetch = AsyncMock(return_value={"MachineStatus": {"state": {"reported": {"Status": "Standby"}}}})
@@ -462,6 +501,16 @@ def test_admin_manual_call_and_home_assistant_automation_are_allowed(service, us
     asyncio.run(service.handler(_call(service, user_id=user_id)))
     service.client.warm_up.assert_awaited_once()
     assert not _has_pending(service)
+
+
+def test_service_uses_owner_validated_model_when_entry_has_no_model(service):
+    service.entry.data.pop(CONF_MODEL)
+    service.resolve.return_value = (_THING, "ECAM47070")
+
+    asyncio.run(service.handler(_call(service)))
+
+    service.client.verify_firmware.assert_awaited_once_with("ECAM47070")
+    service.client.warm_up.assert_awaited_once()
 
 
 @pytest.mark.parametrize("silent_failure", [True, False])
@@ -650,7 +699,7 @@ def test_button_delegates_with_same_context_and_admin_gate_without_second_send(s
 
     button._context = SimpleNamespace(user_id="admin")
     asyncio.run(button.async_press())
-    service.client.verify_firmware.assert_awaited_once()
+    service.client.verify_firmware.assert_awaited_once_with("ECAM63070")
     service.resolve.assert_awaited_once()
     service.client.warm_up.assert_awaited_once()
 

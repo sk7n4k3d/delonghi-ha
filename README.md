@@ -59,8 +59,10 @@ Home Assistant custom integration for Wi-Fi-enabled De'Longhi coffee machines, i
 >
 > The optional **Warm up** action supports the EU PrimaDonna Aromatic ECAM630.70 with UI and mainboard
 > firmware 1.2.0 and Wi-Fi firmware 2.5.3. An attended test confirmed startup, initial heating and
-> rinsing on that combination. Enable **Warm up** in the integration options and press **Warm up** on
-> the machine's device page. Manual presses require a Home Assistant administrator. For an automation,
+> rinsing on that combination. The EU Eletta Ultra ECAM47070 is also supported experimentally; its
+> firmware is not version-gated and startup was confirmed on one machine. Enable **Warm up** in the
+> integration options and press **Warm up** on the machine's device page. Manual presses require a
+> Home Assistant administrator. For an automation,
 > select one machine's configuration entry in the `delonghi_daedalus.warm_up` action. For the first
 > run, attend the machine and keep the spouts clear for the hot-water rinse.
 > Each invocation checks ownership and firmware, then sends one power-on request only after the machine

@@ -1,7 +1,11 @@
-"""Authenticated EU PrimaDonna Aromatic warm-up, with one command per session.
+"""Authenticated EU warm-up for Daedalus coffee machines, one command per session.
 
 Wire format and ownership check adapted from FA9US/mycoffeeHASS (MIT),
 revision 7b34164d0a3a5ec1032c410c6f35253362732328.
+
+The ECAM63070 path keeps the firmware versions from its attended test. The same
+explicit ON request is also accepted for the Eletta Ultra ECAM47070, whose
+firmware is not gated; treat that path as experimental.
 """
 
 from __future__ import annotations
@@ -28,8 +32,16 @@ _MQTT_DISCONNECT = 14
 _STATUS_POLL_SECONDS = 5
 _STATUS_READ_TIMEOUT_SECONDS = 6
 MAX_STATUS_AGE_SECONDS = 10
-_SUPPORTED_MODEL = "ECAM63070"
+_SUPPORTED_MODELS = frozenset({"ECAM63070", "ECAM47070"})
+_UNVERIFIED_FIRMWARE_MODELS = frozenset({"ECAM47070"})
 _SUPPORTED_FIRMWARE = {"FWUIVersion": "1.2.0", "FWMainboardVersion": "1.2.0", "FWWiFiVersion": "2.5.3"}
+
+
+def _model_code(value: object) -> str:
+    """Normalize model strings such as ECAM470.70 to ECAM47070."""
+    if not isinstance(value, str):
+        return ""
+    return value.strip().upper().replace(".", "").replace("-", "")
 
 
 class WarmupError(RuntimeError):
@@ -71,12 +83,13 @@ async def fetch_owned_device(session: aiohttp.ClientSession, *, serial: str, jwt
     return owned_device(payload, serial)
 
 
-async def resolve_owned_aromatic(session: aiohttp.ClientSession, *, serial: str, jwt: str) -> str:
-    """Return the cloud name only if the owner directory identifies the supported model."""
+async def resolve_owned_aromatic(session: aiohttp.ClientSession, *, serial: str, jwt: str) -> tuple[str, str]:
+    """Return the cloud name and validated model from the owner directory."""
     device = await fetch_owned_device(session, serial=serial, jwt=jwt)
-    if device.get("machineModel") != _SUPPORTED_MODEL:
-        raise WarmupError("The EU owner directory did not identify a PrimaDonna Aromatic ECAM630.70.")
-    return device["machineName"]
+    model = _model_code(device.get("machineModel"))
+    if model not in _SUPPORTED_MODELS:
+        raise WarmupError("The EU owner directory did not identify a supported ECAM630.70 or ECAM470.70.")
+    return device["machineName"], model
 
 
 async def _next_packet(ws: aiohttp.ClientWebSocketResponse, reader: cloud.MqttStreamReader) -> cloud.MqttPacket:
@@ -162,8 +175,8 @@ class WarmupClient(cloud.ShadowClient):
     def _connect_attempts(self) -> list[dict[str, Any]]:
         return super()._connect_attempts()[:1]
 
-    async def verify_firmware(self) -> None:
-        """Read the firmware versions from the current MachineCapabilities shadow."""
+    async def verify_firmware(self, model: str | None = None) -> None:
+        """Read firmware; keep the exact gate only for the attended-tested model."""
         try:
             async with asyncio.timeout(25):
                 document = (await self.fetch(timeout=10)).get("MachineCapabilities")
@@ -174,7 +187,9 @@ class WarmupClient(cloud.ShadowClient):
         if document is None:
             raise WarmupError("The EU broker returned no MachineCapabilities document. No warm-up command was sent.")
         reported = _reported(document)
-        if any(reported.get(key) != value for key, value in _SUPPORTED_FIRMWARE.items()):
+        if _model_code(model) not in _UNVERIFIED_FIRMWARE_MODELS and any(
+            reported.get(key) != value for key, value in _SUPPORTED_FIRMWARE.items()
+        ):
             raise WarmupError(
                 "Warm-up requires UI 1.2.0, mainboard 1.2.0, and Wi-Fi 2.5.3. No warm-up command was sent."
             )

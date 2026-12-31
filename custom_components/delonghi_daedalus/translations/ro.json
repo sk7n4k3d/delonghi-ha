@@ -501,7 +501,7 @@
           "cloud_telemetry": "Citește din cloud starea aparatului la fiecare două minute. Modificarea opțiunii reîncarcă integrarea.",
           "drink_favorites": "Numele băuturilor preferate",
           "drink_visibility": "Afișează numărul de băuturi vizibile (necesită telemetrie din cloud)",
-          "aromatic_warmup": "Permite preîncălzirea pentru PrimaDonna Aromatic ECAM630.70 (UE) cu firmware 1.2.0 pentru interfață și placa de bază și 2.5.3 pentru Wi-Fi. La pornire, aparatul poate evacua apă fierbinte de clătire.",
+          "aromatic_warmup": "Permite preîncălzirea pentru ECAM630.70 (UE; firmware 1.2.0 pentru interfață și placa de bază, 2.5.3 pentru Wi-Fi) sau ECAM47070 (experimental, firmware necontrolat). La pornire, aparatul poate evacua apă fierbinte de clătire.",
           "brew_pilot": "Activează pilotul Espresso pentru ECAM47080 cu o persoană prezentă. Prepararea distribuie lichid fierbinte."
         }
       }
