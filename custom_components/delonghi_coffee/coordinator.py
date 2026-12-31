@@ -27,6 +27,7 @@ from .const import (
     CONTENTSTACK_RETRY_MAX,
     DOMAIN,
     FULL_REFRESH_INTERVAL,
+    LAN_BREW_QUEUE_TTL_SECONDS,
     LAN_KEEPALIVE_SECONDS,
     LAN_MONITOR_MAX_AGE_SECONDS,
     LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS,
@@ -148,6 +149,8 @@ class BrewReceipt(asyncio.Event):
         self.shape = shape
         self._snapshot = snapshot
         self._valid = valid
+        self.queued_at = monotonic()
+        self._expiry_logged = False
         self.polled_at = 0.0
         self.session: Any = None
         self.epoch: int | None = None
@@ -159,6 +162,21 @@ class BrewReceipt(asyncio.Event):
         self.retry_queued = False
 
     def should_deliver(self) -> bool:
+        # Issue #148: a queued brew must never be delivered stale. While
+        # the module stalls the LAN queue is not drained, so without this
+        # bound a beverage requested hours earlier would start as soon as
+        # polling resumes. Expiry wins over the retry guard: an expired
+        # command is dropped here, never sent.
+        age = monotonic() - self.queued_at
+        if age > LAN_BREW_QUEUE_TTL_SECONDS:
+            if not self._expiry_logged:
+                self._expiry_logged = True
+                _LOGGER.warning(
+                    "Dropping queued LAN brew command: waited %.0fs for pickup, over the %.0fs limit (issue #148)",
+                    age,
+                    LAN_BREW_QUEUE_TTL_SECONDS,
+                )
+            return False
         try:
             return self._valid is None or self._valid()
         except Exception:  # noqa: BLE001

@@ -180,6 +180,21 @@ LAN_SESSION_STALE_SECONDS: Final = 300.0
 # treats an unchanged monitor as unreliable and suppresses its alarms.
 LAN_MONITOR_MAX_AGE_SECONDS: Final = 2700.0
 
+# Maximum time a queued LAN brew command may wait for the machine to
+# fetch it before it must be dropped instead of delivered (issue #148).
+# A brew is non-idempotent and safety-relevant: while the module stalls
+# (handshakes continue, command polls stop) the queue is never drained,
+# and without an age bound a beverage requested hours earlier starts the
+# moment polling resumes — the reporter's regression test on v1.9.21
+# shows a brew queued at the start of a stall delivered 6 h 13 later.
+# Healthy pickup is fast: queueing raises the local_reg notify flag and
+# the module fetches within seconds (~20 s worst case observed in the
+# field), so 120 s leaves a wide margin over the normal path while
+# bounding the late-delivery hazard to two minutes. The reporter
+# proposed 60 s experimentally; 120 s is the conservative end of that
+# range for a first bound.
+LAN_BREW_QUEUE_TTL_SECONDS: Final = 120.0
+
 # Issue #148 follow-up: command polling can stay healthy while monitor
 # pushes stop entirely (machine switched on at the panel, HA frozen on
 # "Off" for hours; reloading the integration — i.e. a fresh registration —
