@@ -29,6 +29,8 @@ def _make_coordinator(selected_profile=2, custom_recipe_names=None, beverages=No
     # Issue #50: brews are delivered by the coordinator so the LAN command
     # queue wins over the cloud data_request the millcore firmware ignores.
     coord.async_brew = AsyncMock(return_value=True)
+    # Issue #159: same delegation for the cancel button (LAN-first).
+    coord.async_cancel_brew = AsyncMock(return_value=True)
     coord.request_fast_poll = MagicMock()
     coord.async_request_refresh = AsyncMock()
     # Issue #78: mirror resolve_profile() on the mock (tracks selected_profile).
@@ -218,19 +220,21 @@ class TestCancelButton:
         assert btn.available is False
 
     def test_press_calls_cancel_brew(self):
+        """Issue #159: the button delegates to the coordinator (LAN-first)."""
         coord = _make_coordinator(machine_state="Brewing")
         api = _make_api()
         btn = DeLonghiCancelButton(api, coord, "DSN", "m", "n", None)
         btn.hass = _make_hass_with_executor()
         _run(btn.async_press())
-        api.cancel_brew.assert_called_once_with("DSN")
+        coord.async_cancel_brew.assert_awaited_once_with()
+        api.cancel_brew.assert_not_called()
 
     def test_press_error_raises_ha_error(self):
         from homeassistant.exceptions import HomeAssistantError
 
         coord = _make_coordinator(machine_state="Brewing")
         api = _make_api()
-        api.cancel_brew.side_effect = DeLonghiApiError("nope")
+        coord.async_cancel_brew.side_effect = DeLonghiApiError("nope")
         btn = DeLonghiCancelButton(api, coord, "DSN", "m", "n", None)
         btn.hass = _make_hass_with_executor()
         with pytest.raises(HomeAssistantError, match="Failed to cancel"):

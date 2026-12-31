@@ -207,7 +207,9 @@ class DeLonghiCancelButton(CoordinatorEntity[DeLonghiCoordinator], ButtonEntity)
     async def async_press(self) -> None:
         """Cancel current operation."""
         try:
-            await self.hass.async_add_executor_job(self._api.cancel_brew, self._dsn)
+            # Issue #159: delegate to the coordinator so the cancel is
+            # delivered LAN-first like brews (issue #50 pattern).
+            await self.coordinator.async_cancel_brew()
         except (DeLonghiApiError, DeLonghiAuthError) as err:
             raise HomeAssistantError(f"Failed to cancel: {err}") from err
 

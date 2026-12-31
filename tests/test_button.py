@@ -178,6 +178,8 @@ def _make_coord(machine_state: str = "Ready", selected_profile: int = 1) -> Magi
     # Issue #50: the button delegates to the coordinator so the brew can be
     # served on the machine's LAN poll instead of the cloud data_request.
     coord.async_brew = AsyncMock(return_value=True)
+    # Issue #159: same delegation for the cancel button (LAN-first).
+    coord.async_cancel_brew = AsyncMock(return_value=True)
     coord.request_fast_poll = MagicMock()
     coord.async_request_refresh = AsyncMock()
     # Issue #78: the button resolves the profile via resolve_profile(); mirror
@@ -280,13 +282,15 @@ class TestCancelButtonEntity:
         assert off.available is False
 
     def test_press_calls_cancel_brew(self):
+        """Issue #159: the button delegates to the coordinator (LAN-first)."""
         entity, api = self._entity("Brewing")
         _run(entity.async_press())
-        api.cancel_brew.assert_called_once_with("DSN")
+        entity.coordinator.async_cancel_brew.assert_awaited_once_with()
+        api.cancel_brew.assert_not_called()
 
     def test_press_raises_on_auth_error(self):
         entity, api = self._entity("Brewing")
-        api.cancel_brew.side_effect = DeLonghiAuthError("expired")
+        entity.coordinator.async_cancel_brew.side_effect = DeLonghiAuthError("expired")
         from homeassistant.exceptions import HomeAssistantError
 
         with pytest.raises(HomeAssistantError):
