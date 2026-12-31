@@ -39,18 +39,24 @@ def test_resolve_only_owned_device_from_eu_endpoint(monkeypatch):
     monkeypatch.setattr(cloud, "_fetch_devices", fetch)
     session = object()
 
-    assert asyncio.run(warmup.resolve_owned_aromatic(session, serial=_SERIAL, jwt="test-token")) == _THING
+    assert asyncio.run(warmup.resolve_owned_aromatic(session, serial=_SERIAL, jwt="test-token")) == (
+        _THING,
+        "ECAM63070",
+    )
     fetch.assert_awaited_once_with(
         session, url=f"{AWS_REST_BASE_URL_PROD}devices", jwt="test-token", allow_redirects=False
     )
 
 
-@pytest.mark.parametrize("machine_model", ["ECAM47070", "ECAM470.70"])
+@pytest.mark.parametrize("machine_model", ["ECAM47070", "ECAM470.70", "ECAM470-70"])
 def test_resolve_accepts_eletta_ultra_model(monkeypatch, machine_model):
     fetch = AsyncMock(return_value={"ownedByMe": [{**_DEVICE, "machineModel": machine_model}]})
     monkeypatch.setattr(cloud, "_fetch_devices", fetch)
 
-    assert asyncio.run(warmup.resolve_owned_aromatic(Mock(), serial=_SERIAL, jwt="test-token")) == _THING
+    assert asyncio.run(warmup.resolve_owned_aromatic(Mock(), serial=_SERIAL, jwt="test-token")) == (
+        _THING,
+        "ECAM47070",
+    )
     fetch.assert_awaited_once()
 
 
@@ -220,7 +226,7 @@ def service(monkeypatch):
     hass = SimpleNamespace(data={}, config_entries=config_entries, services=Mock(), auth=auth)
     api = SimpleNamespace(refresh_jwt=AsyncMock(return_value="test-jwt"), http_session=object(), close=AsyncMock())
     monkeypatch.setattr(warmup_action, "DaedalusApi", Mock(return_value=api))
-    resolve = AsyncMock(return_value=_THING)
+    resolve = AsyncMock(return_value=(_THING, "ECAM63070"))
     monkeypatch.setattr(warmup_action, "resolve_owned_aromatic", resolve)
     client = Mock(verify_firmware=AsyncMock(), warm_up=AsyncMock())
     monkeypatch.setattr(warmup_action, "WarmupClient", Mock(return_value=client))
@@ -495,6 +501,16 @@ def test_admin_manual_call_and_home_assistant_automation_are_allowed(service, us
     asyncio.run(service.handler(_call(service, user_id=user_id)))
     service.client.warm_up.assert_awaited_once()
     assert not _has_pending(service)
+
+
+def test_service_uses_owner_validated_model_when_entry_has_no_model(service):
+    service.entry.data.pop(CONF_MODEL)
+    service.resolve.return_value = (_THING, "ECAM47070")
+
+    asyncio.run(service.handler(_call(service)))
+
+    service.client.verify_firmware.assert_awaited_once_with("ECAM47070")
+    service.client.warm_up.assert_awaited_once()
 
 
 @pytest.mark.parametrize("silent_failure", [True, False])

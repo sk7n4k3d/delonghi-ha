@@ -83,12 +83,13 @@ async def fetch_owned_device(session: aiohttp.ClientSession, *, serial: str, jwt
     return owned_device(payload, serial)
 
 
-async def resolve_owned_aromatic(session: aiohttp.ClientSession, *, serial: str, jwt: str) -> str:
-    """Return the cloud name only if the owner directory identifies the supported model."""
+async def resolve_owned_aromatic(session: aiohttp.ClientSession, *, serial: str, jwt: str) -> tuple[str, str]:
+    """Return the cloud name and validated model from the owner directory."""
     device = await fetch_owned_device(session, serial=serial, jwt=jwt)
-    if _model_code(device.get("machineModel")) not in _SUPPORTED_MODELS:
+    model = _model_code(device.get("machineModel"))
+    if model not in _SUPPORTED_MODELS:
         raise WarmupError("The EU owner directory did not identify a supported ECAM630.70 or ECAM470.70.")
-    return device["machineName"]
+    return device["machineName"], model
 
 
 async def _next_packet(ws: aiohttp.ClientWebSocketResponse, reader: cloud.MqttStreamReader) -> cloud.MqttPacket:

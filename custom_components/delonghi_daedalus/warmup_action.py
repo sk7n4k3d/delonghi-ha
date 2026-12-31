@@ -19,7 +19,6 @@ from .const import (
     CONF_AROMATIC_WARMUP,
     CONF_AROMATIC_WARMUP_PENDING,
     CONF_CLOUD_TELEMETRY,
-    CONF_MODEL,
     CONF_POOL,
     CONF_SERIAL_NUMBER,
     CONF_SESSION_SECRET,
@@ -202,9 +201,9 @@ def register_warmup_action(hass: HomeAssistant) -> None:
                 api = DaedalusApi()
                 try:
                     jwt = await api.refresh_jwt(session_token=token, session_secret=entry.data.get(CONF_SESSION_SECRET))
-                    thing = await resolve_owned_aromatic(api.http_session, serial=serial, jwt=jwt)
+                    thing, model = await resolve_owned_aromatic(api.http_session, serial=serial, jwt=jwt)
                     client = WarmupClient(api.http_session, thing_name=thing, jwt=jwt)
-                    await client.verify_firmware(entry.data.get(CONF_MODEL))
+                    await client.verify_firmware(model)
                     standby_version = await client.warm_up(before_send=mark_pending)
                     await save_pending(hass, entry_id, False)
                 finally:
