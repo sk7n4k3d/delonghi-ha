@@ -19,6 +19,7 @@ from .const import (
     CONF_AROMATIC_WARMUP,
     CONF_AROMATIC_WARMUP_PENDING,
     CONF_CLOUD_TELEMETRY,
+    CONF_MODEL,
     CONF_POOL,
     CONF_SERIAL_NUMBER,
     CONF_SESSION_SECRET,
@@ -140,7 +141,7 @@ def register_warmup_action(hass: HomeAssistant) -> None:
         ):
             raise HomeAssistantError("Select a loaded De'Longhi My Coffee Lounge configuration entry.")
         if not warmup_enabled(entry):
-            raise HomeAssistantError("Enable ECAM630.70 warm-up on this EU configuration entry first.")
+            raise HomeAssistantError("Enable warm-up on this EU configuration entry first.")
         if entry.data.get(CONF_AROMATIC_WARMUP_PENDING):
             raise HomeAssistantError(
                 "Check the previous warm-up on the machine, then turn the option off and on again."
@@ -203,7 +204,7 @@ def register_warmup_action(hass: HomeAssistant) -> None:
                     jwt = await api.refresh_jwt(session_token=token, session_secret=entry.data.get(CONF_SESSION_SECRET))
                     thing = await resolve_owned_aromatic(api.http_session, serial=serial, jwt=jwt)
                     client = WarmupClient(api.http_session, thing_name=thing, jwt=jwt)
-                    await client.verify_firmware()
+                    await client.verify_firmware(entry.data.get(CONF_MODEL))
                     standby_version = await client.warm_up(before_send=mark_pending)
                     await save_pending(hass, entry_id, False)
                 finally:

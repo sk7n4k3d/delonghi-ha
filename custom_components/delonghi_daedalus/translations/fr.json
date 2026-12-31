@@ -508,7 +508,7 @@
           "cloud_telemetry": "Télémétrie cloud en lecture seule : récupère l'état live du cloud De'Longhi toutes les 2 minutes. N'envoie jamais de commande. Modifier cette option recharge l'intégration.",
           "drink_favorites": "Noms des boissons favorites",
           "drink_visibility": "Afficher le nombre de boissons visibles (nécessite la télémétrie cloud)",
-          "aromatic_warmup": "Activer le préchauffage pour la PrimaDonna Aromatic ECAM630.70 (UE) avec les micrologiciels de l’afficheur et de la carte mère 1.2.0 et du Wi-Fi 2.5.3. Au démarrage, la machine peut évacuer de l’eau chaude de rinçage.",
+          "aromatic_warmup": "Activer le préchauffage pour l’ECAM630.70 (UE ; micrologiciels de l’afficheur et de la carte mère 1.2.0, Wi-Fi 2.5.3) ou l’ECAM47070 (expérimental, micrologiciel non contrôlé). Au démarrage, la machine peut évacuer de l’eau chaude de rinçage.",
           "brew_pilot": "Activer le pilote Espresso ECAM47080 en présence d’une personne. La préparation distribue un liquide chaud."
         }
       }

@@ -508,7 +508,7 @@
           "cloud_telemetry": "Read-only cloud telemetry: pull live state from the De'Longhi cloud every 2 minutes. Never sends commands. Changing this reloads the integration.",
           "drink_favorites": "Favorite drink names",
           "drink_visibility": "Show visible drinks count (requires cloud telemetry)",
-          "aromatic_warmup": "Enable Warm up for the EU PrimaDonna Aromatic ECAM630.70 with UI and mainboard 1.2.0 and Wi-Fi 2.5.3. Startup may dispense hot rinse water.",
+          "aromatic_warmup": "Enable Warm up for the EU ECAM630.70 (UI and mainboard 1.2.0, Wi-Fi 2.5.3) or ECAM47070 (experimental, firmware not gated). Startup may dispense hot rinse water.",
           "brew_pilot": "Enable the attended ECAM47080 Espresso pilot. Brewing dispenses hot liquid."
         }
       }
