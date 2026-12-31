@@ -3,6 +3,58 @@
 All notable changes to this integration are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.9.22] — 2026-12-31
+
+### Fixed
+
+- **File LAN : expiration des commandes en attente (#148).** La file de
+  commandes LAN n'avait aucune expiration : pendant un blocage du polling
+  du module, une boisson demandée au début du blocage était encore livrée
+  à la reprise — 6 h 13 après la demande dans le test terrain 1.9.21. Les
+  commandes de boisson portent désormais un horodatage et la livraison est
+  refusée au-delà de 120 s (`LAN_BREW_QUEUE_TTL_SECONDS`) ; l'abandon est
+  journalisé une fois en WARNING. Un pickup sain prend ~20 s au pire : le
+  risque de livraison tardive est borné à deux minutes.
+- **Blocage de polling invisible et récupération monitor bloquée (#148).**
+  Les handshakes rafraîchissaient l'horloge d'activité de session : le
+  30/12, le module a complété 71 handshakes sans aucun poll de commandes
+  pendant que la session paraissait saine. La vivacité du polling suit
+  désormais uniquement les polls et pushes réels, et un blocage de 300 s
+  déclenche un reset de session. Par ailleurs, une demande monitor (0x75)
+  jamais collectée a bloqué toute nouvelle récupération pendant 5 h 52 :
+  le veto lié aux commandes en attente expire après 120 s, aligné sur le
+  TTL de la file.
+- **Annulation de boisson par le LAN (#159).** `cancel_brew` n'existait
+  que côté cloud, canal ignoré par les machines DL-millcore pendant
+  l'écoulement : l'annulation revenait en écho LAN en moins d'une seconde
+  mais la boisson continuait, arrêt manuel à la machine obligatoire.
+  L'annulation passe désormais par le LAN d'abord, avec la même trame que
+  le cloud et un repli cloud inchangé sans session LAN ; le TTL de 120 s
+  s'applique aussi à une annulation restée en file.
+- **Avertissement quand un cycle démarre avec une commande en file
+  (#115).** Quand une trame monitor montre un brassage actif alors qu'une
+  commande LAN attend encore son pickup, un WARNING est journalisé une
+  fois par épisode (état, progression et profondeur de file désormais
+  exposée) : le cycle en cours ne peut pas être la commande en attente,
+  et le log le dit désormais explicitement.
+- **Compteurs de boissons DL-millcore remappés (#112).** Les mesures
+  contrôlées sur PrimaDonna Soul ont prouvé que les noms de propriétés
+  mentent sur ce layout : le Cappuccino Mix incrémente la propriété dite
+  « eau chaude », l'eau chaude celle dite « thé » (les thés deviennent
+  indisponibles sur ce layout plutôt que de compter les eaux chaudes), le
+  total `_w` suit le lait seul (renommé Total White Beverages) et le
+  compteur de marc est le niveau brut du bac (renommé Grounds Container
+  (raw), passé en `measurement`). Le remapping ne s'applique qu'au layout
+  à totaux séparés ; Eletta garde le mapping par nom. Restent ouverts
+  dans #112 : les compteurs de détartrage, sans propriété de remplacement
+  prouvée.
+
+### Changed
+
+- **Outil de publication des releases.** `softprops/action-gh-release`
+  passe de 3.0.6 à 3.1.1 dans le workflow de release (correctifs sur les
+  reruns et les assets renommés à l'upload).
+
 ## [1.9.21] — 2026-12-27
 
 ### Fixed
