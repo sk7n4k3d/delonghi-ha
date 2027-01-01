@@ -9,6 +9,10 @@ now routes the cancel the same way, with the historical cloud
 ``api.cancel_brew`` as fallback. The LAN queue carries the #148 TTL via
 ``QueuedCommandReceipt``, so a cancel the module never picks up is
 dropped instead of landing minutes later on a different operation.
+
+Update (1.9.22 field test): the module picked the both-shapes payload
+up but the drink poured to 100%, so the cancel is now queued as a
+single ``data_request`` property without the app_id tail.
 """
 
 import asyncio
@@ -20,7 +24,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from custom_components.delonghi_coffee.api import DeLonghiApi, DeLonghiApiError
-from custom_components.delonghi_coffee.const import APP_SIGNATURE, LAN_BREW_QUEUE_TTL_SECONDS
+from custom_components.delonghi_coffee.const import LAN_BREW_QUEUE_TTL_SECONDS
 from custom_components.delonghi_coffee.coordinator import QueuedCommandReceipt
 from custom_components.delonghi_coffee.lan import build_command_payload, build_heartbeat_payload
 from tests.test_coordinator import _make_coord, _make_lan_server
@@ -60,28 +64,24 @@ class TestCancelLanRouting:
         """The LAN path must carry the exact frame cancel_brew always sent."""
         assert DeLonghiApi.build_cancel_command() == CANCEL_FRAME
 
-    def test_cancel_queued_on_lan_both_shapes_cloud_skipped(self):
+    def test_cancel_queued_on_lan_single_shape_cloud_skipped(self):
         coord, api = _cancel_coord()
         assert _run(coord.async_cancel_brew()) is True
         server = coord._lan_server
         server.enqueue_command.assert_awaited_once()
         payload = server.enqueue_command.call_args.args[0]
         props = payload["properties"]
-        # data_request keeps the #10/#34 compatibility pair: the same
-        # frame without and with the app signature.
-        assert len(props) == 2
-        wires = set()
-        for entry in props:
-            prop = entry["property"]
-            assert prop["name"] == "data_request"
-            assert prop["dsn"] == "DSN-1"
-            assert prop["base_type"] == "string"
-            wires.add(base64.b64decode(prop["value"]))
-        assert {len(w) for w in wires} == {
-            len(CANCEL_FRAME) + 4,  # + timestamp
-            len(CANCEL_FRAME) + 4 + len(APP_SIGNATURE),  # + timestamp + app_id
-        }
-        assert all(w.startswith(CANCEL_FRAME) for w in wires)
+        # Field result on 1.9.22: the both-shapes payload was picked up
+        # but ignored, so the cancel now goes as a single data_request
+        # property without the app signature (issue #159, step 1).
+        assert len(props) == 1
+        prop = props[0]["property"]
+        assert prop["name"] == "data_request"
+        assert prop["dsn"] == "DSN-1"
+        assert prop["base_type"] == "string"
+        wire = base64.b64decode(prop["value"])
+        assert len(wire) == len(CANCEL_FRAME) + 4  # + timestamp, no app_id
+        assert wire.startswith(CANCEL_FRAME)
         api.cancel_brew.assert_not_called()
         api.send_command.assert_not_called()
 
