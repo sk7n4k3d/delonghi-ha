@@ -30,6 +30,7 @@ from .const import (
     LAN_BREW_QUEUE_TTL_SECONDS,
     LAN_KEEPALIVE_SECONDS,
     LAN_MONITOR_MAX_AGE_SECONDS,
+    LAN_MONITOR_RECOVERY_DEFER_SECONDS,
     LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS,
     LAN_MONITOR_REREGISTER_BACKOFF_MAX_SECONDS,
     LAN_PENDING_RECOVERY_BLOCK_SECONDS,
@@ -290,6 +291,11 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._brew_pending_warned: bool = False
         self._lan_reregister_next_at: float = 0.0
         self._lan_reregister_backoff: float = LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS
+        # Issue #148: a due recovery is deferred once per episode when
+        # the device was active on the data plane moments before (see
+        # LAN_MONITOR_RECOVERY_DEFER_SECONDS); re-armed by a real
+        # monitor push, like the backoff above.
+        self._lan_recovery_deferred: bool = False
         # Issue #46 — pause before the single retry of a failed cloud fetch.
         # Instance attribute (not just the module constant) so tests can
         # collapse the wait to 0 without patching asyncio.sleep.
@@ -1441,6 +1447,13 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         the fresh monitor request recovery queues), so it no longer
         blocks — on 2026-12-30 one uncollected 0x75 vetoed every retry
         for 5 h 52 (issue #148).
+
+        A recovery that is otherwise due is also deferred once per
+        episode when the device used the data plane within
+        LAN_MONITOR_RECOVERY_DEFER_SECONDS: in the reporter's
+        85-attempt table every miss overlapped a data_request echo
+        POST, so the re-registration must not race activity still in
+        flight (issue #148).
         """
         if server.has_pending:
             pending_age = server.pending_age()
@@ -1466,7 +1479,30 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         if cloud_fresh:
             return False
-        return now >= self._lan_reregister_next_at
+        if now < self._lan_reregister_next_at:
+            return False
+        # Issue #148: every missed recovery in the reporter's 85-attempt
+        # table had a data_request echo POST overlapping the warning —
+        # the device used the data plane (poll or push) seconds before
+        # the re-registration, and the new handshake then raced that
+        # in-flight activity (first GET 18–25 ms after the handshake,
+        # app_id tail in the first 0x75 echo). Defer once per episode
+        # when the last poll/push is that recent; the next keep-alive
+        # tick (20 s) re-evaluates with the overlap gone. The deferral
+        # is logged, and the recovery warning below logs the activity
+        # age it finally ran with, so a field night can tell deferred
+        # attempts apart from immediate ones.
+        poll_age = server.poll_age()
+        if poll_age is not None and poll_age <= LAN_MONITOR_RECOVERY_DEFER_SECONDS and not self._lan_recovery_deferred:
+            self._lan_recovery_deferred = True
+            _LAN_LOGGER.warning(
+                "Monitor recovery deferred once: device activity (command poll or push) %.1fs ago, "
+                "inside the %.0fs overlap window (issue #148) — re-evaluating on the next tick",
+                poll_age,
+                LAN_MONITOR_RECOVERY_DEFER_SECONDS,
+            )
+            return False
+        return True
 
     async def _lan_session_tick(self, _now: datetime) -> None:
         """Keep-alive / re-open loop — the module expects a nudge every ~20 s.
@@ -1536,6 +1572,16 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     LAN_MONITOR_MAX_AGE_SECONDS / 60,
                     self._lan_reregister_backoff / 60,
                 )
+                # Issue #148: record the data-plane silence this attempt
+                # ran with (and whether it was the deferred retry), so
+                # field logs can be matched against the overlap table.
+                _poll_age = server.poll_age()
+                _LAN_LOGGER.info(
+                    "Monitor recovery running: last device activity (command poll or push) %s, deferred=%s (issue #148)",
+                    "never" if _poll_age is None else f"{_poll_age:.1f}s ago",
+                    self._lan_recovery_deferred,
+                )
+                self._lan_recovery_deferred = False
                 if server.has_pending:
                     # _lan_monitor_recovery_due let this through: the
                     # queued frame is older than the pickup bound, so
@@ -1769,6 +1815,7 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._lan_no_monitor_since = None
                     self._lan_reregister_next_at = 0.0
                     self._lan_reregister_backoff = LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS
+                    self._lan_recovery_deferred = False
                     if merged.get("machine_state") != before:
                         _LAN_LOGGER.info("LAN monitor: machine state %s → %s", before, merged.get("machine_state"))
                     self._warn_brew_started_with_pending_command(before, before_progress, overlay)

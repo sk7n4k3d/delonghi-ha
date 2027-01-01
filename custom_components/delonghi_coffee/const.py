@@ -222,6 +222,20 @@ LAN_PENDING_RECOVERY_BLOCK_SECONDS: Final = 120.0
 LAN_MONITOR_REREGISTER_BACKOFF_INITIAL_SECONDS: Final = 900.0
 LAN_MONITOR_REREGISTER_BACKOFF_MAX_SECONDS: Final = 3600.0
 
+# One-time deferral of a due monitor recovery when the device used the
+# data plane (command poll or datapoint push) within this window
+# (issue #148). Across 85 recovery attempts with a command pickup
+# (2026-12-28 → 2027-01-01), every miss had a data_request echo POST
+# overlapping the recovery warning — gap under 15 s before the warning,
+# first GET 18–25 ms after the handshake, app_id tail in the first
+# matching 0x75 echo — while attempts with a gap of 15 s or more never
+# missed (68 produced a frame within 5 s, 2 a later frame, 0 misses).
+# The 15 s cutoff is the reporter's exploratory bound from that table.
+# Deferring once per episode moves the re-registration to the next
+# keep-alive tick (20 s) without suppressing recovery: if the activity
+# was an echo in flight, the new handshake no longer races it.
+LAN_MONITOR_RECOVERY_DEFER_SECONDS: Final = 15.0
+
 # How often the LAN session job nudges the module: PUT keep-alive while a
 # session is alive, POST re-open while it is not. The official Coffee Link
 # app re-PUTs every ~10 s; 20-25 s held a live session 15 min in field

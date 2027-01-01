@@ -106,6 +106,7 @@ def _make_lan_server(alive: bool = True):
     server.is_session_alive = MagicMock(return_value=alive)
     server.is_polling_alive = MagicMock(return_value=True)
     server.pending_age = MagicMock(return_value=None)
+    server.poll_age = MagicMock(return_value=None)
     server.enqueue_command = AsyncMock()
     return server
 
@@ -1654,6 +1655,47 @@ class TestLanMonitorOverlay:
         coord._lan_server.reset_session.assert_called_once()
         coord._lan_open_session.assert_awaited_once()
         coord.send_command_lan.assert_awaited_once_with(b"\x0d\x05\x75\x0f\xda\x25")
+
+    def test_recovery_deferred_once_after_recent_device_activity(self):
+        """#148: every miss in the 85-attempt table overlapped a
+        data_request echo POST. A recovery due while the device used
+        the data plane seconds ago is deferred once, then runs on the
+        next tick once the activity is older than the window."""
+        coord = self._recovery_coord()
+        coord._lan_server.poll_age = MagicMock(return_value=5.0)
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_server.reset_session.assert_not_called()
+        assert coord._lan_recovery_deferred is True
+        # Next tick: the overlap is gone, recovery runs (deferred retry).
+        coord._lan_server.poll_age = MagicMock(return_value=25.0)
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_server.reset_session.assert_called_once()
+        coord._lan_open_session.assert_awaited_once()
+        assert coord._lan_recovery_deferred is False
+
+    def test_recovery_not_deferred_twice_in_one_episode(self):
+        """Sustained device activity must not suppress recovery
+        indefinitely: the deferral fires once per episode (#148)."""
+        coord = self._recovery_coord()
+        coord._lan_server.poll_age = MagicMock(return_value=5.0)
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_server.reset_session.assert_not_called()
+        # Activity is still recent on the next tick, but the one-time
+        # deferral for this episode is spent — recovery runs.
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_server.reset_session.assert_called_once()
+
+    def test_monitor_push_rearms_recovery_deferral(self):
+        coord = self._recovery_coord()
+        coord._lan_recovery_deferred = True
+        coord.data = {"machine_state": "Off", "monitor_source": "cloud"}
+        coord.async_set_updated_data = MagicMock()
+        _run(coord._on_lan_property({"property": {"name": "d302_monitor", "value": LAN_READY}}))
+        assert coord._lan_recovery_deferred is False
 
     def test_poll_stall_reopens_session(self):
         """#148 D1: handshakes keep is_session_alive true while the
