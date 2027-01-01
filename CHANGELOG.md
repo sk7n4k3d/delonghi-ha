@@ -3,6 +3,42 @@
 All notable changes to this integration are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.9.23] — 2027-01-01
+
+### Fixed
+
+- **Annulation LAN : forme unique `data_request` (#159).** Le test
+  terrain 1.9.22 a montré que le module collecte bien le payload
+  d'annulation aux deux formes (GET 13,8 s après la mise en file,
+  payload de 257 octets) mais que la boisson coule jusqu'à 100 %,
+  sans écho ni action 16. L'annulation part désormais en une seule
+  propriété `data_request` sans la queue app_id, première étape
+  demandée par le rapporteur pour séparer le format du paquet de la
+  commande d'arrêt elle-même ; la trame `0x83 0xF0` reste pour
+  l'étape suivante si cette forme échoue aussi. Les machines en
+  `app_data_request` gardent leur paquet historique.
+- **Récupération monitor : report unique après activité récente
+  (#148).** Sur 85 tentatives de récupération avec pickup analysées
+  par le rapporteur (28/12 → 01/01), tous les échecs chevauchaient
+  un POST d'écho `data_request` (écart < 15 s avant l'avertissement,
+  premier GET 18–25 ms après le handshake, queue app_id dans le
+  premier écho 0x75), et aucune tentative avec un écart ≥ 15 s n'a
+  échoué. Une récupération due est désormais reportée une seule
+  fois par épisode quand le dernier poll/push a moins de 15 s
+  (`LAN_MONITOR_RECOVERY_DEFER_SECONDS`) ; le report et l'âge
+  d'activité de la tentative effective sont journalisés. Le serveur
+  LAN expose `poll_age()` (polls et pushes, handshakes exclus).
+
+### Added
+
+- **Daedalus : traduction polonaise (#164).** Traduction complète
+  (`pl`) de l'intégration Daedalus par pozar87 : flux de
+  configuration, entités, options, exceptions et issue de
+  réparation ; la couverture des clés cloud est testée pour `pl`.
+- **Daedalus : warm-up expérimental ECAM47070 (#160).** Contribution
+  de pozar87 mergée le 31/12, publiée ici : activation expérimentale
+  du warm-up pour l'ECAM47070.
+
 ## [1.9.22] — 2026-12-31
 
 ### Fixed
