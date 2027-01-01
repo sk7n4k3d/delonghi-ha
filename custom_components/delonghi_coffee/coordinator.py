@@ -612,9 +612,21 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         changes. The #148 queue TTL applies, so a cancel the module never
         picks up is dropped instead of landing minutes later on whatever
         operation happens to be running by then.
+
+        Field result on 1.9.22: the module did pick the both-shapes
+        payload up (command GET 13.8 s after queueing, 257-byte payload),
+        but the drink poured to 100% — no echo, no action 16. The cancel
+        is therefore queued as a single ``data_request`` property without
+        the app_id tail (``shape=False``), the reporter's requested first
+        step to separate the packet format from the stop frame itself.
+        The ``0x83 0xF0`` stop frame stays unimplemented until this shape
+        has a field result, so the two variables are not changed at once.
         """
         cancel_cmd = self.api.build_cancel_command()
-        if await self.send_command_lan(cancel_cmd, ttl_guard=True):
+        # Only the data_request shape is forced: app_data_request keeps
+        # its historical single packet, app_id included.
+        single_shape = False if self.api._cmd_property == "data_request" else None  # noqa: SLF001
+        if await self.send_command_lan(cancel_cmd, ttl_guard=True, shape=single_shape):
             _LOGGER.info("Cancel queued on LAN socket (cloud data_request skipped)")
             return True
         return await self.hass.async_add_executor_job(self.api.cancel_brew, self.dsn)
