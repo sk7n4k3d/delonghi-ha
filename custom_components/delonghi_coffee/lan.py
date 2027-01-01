@@ -530,6 +530,20 @@ class DeLonghiLanServer:
             return None
         return time.monotonic() - self._pending_since
 
+    def poll_age(self) -> float | None:
+        """Seconds since the device last used the data plane.
+
+        Covers command polls and datapoint pushes alike (handshakes
+        never refresh this clock — see ``_record_poll_activity``).
+        None when the device has not polled or pushed since the
+        session was (re)opened. The monitor recovery uses it to spot
+        device activity still in flight when recovery comes due
+        (issue #148).
+        """
+        if self._last_poll is None:
+            return None
+        return time.monotonic() - self._last_poll
+
     @property
     def queue_depth(self) -> int:
         """Number of commands still waiting for the machine to fetch them."""

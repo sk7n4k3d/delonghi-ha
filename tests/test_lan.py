@@ -1358,6 +1358,21 @@ def test_invalidated_retry_is_not_delivered_on_next_poll(monkeypatch: pytest.Mon
     asyncio.run(run())
 
 
+def test_poll_age_tracks_data_plane_activity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """poll_age ages from the last command poll or datapoint push (#148)."""
+    from custom_components.delonghi_coffee import lan as lan_module
+    from custom_components.delonghi_coffee.lan import DeLonghiLanServer, LanServerConfig
+
+    server = DeLonghiLanServer(LanServerConfig(dsn="DSN", lan_key=_LAN_KEY, advertised_ip="127.0.0.1"))
+    clock = [1000.0]
+    monkeypatch.setattr(lan_module.time, "monotonic", lambda: clock[0])
+    assert server.poll_age() is None
+    server._record_poll_activity()
+    assert server.poll_age() == 0.0
+    clock[0] += 7.5
+    assert server.poll_age() == 7.5
+
+
 def test_session_activity_epoch_changes_after_stale_gap(monkeypatch: pytest.MonkeyPatch) -> None:
     from custom_components.delonghi_coffee import lan as lan_module
     from custom_components.delonghi_coffee.const import LAN_SESSION_STALE_SECONDS
