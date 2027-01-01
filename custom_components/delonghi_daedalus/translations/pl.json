@@ -1,0 +1,528 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "De'Longhi My Coffee Lounge",
+        "description": "Zaloguj się kontem My Coffee Lounge używanym do parowania lub udostępniania ekspresu.",
+        "data": {
+          "email": "E-mail",
+          "password": "Hasło",
+          "pool": "Region konta",
+          "cloud_telemetry": "Włącz telemetrię chmurową tylko do odczytu"
+        }
+      },
+      "reauth_confirm": {
+        "title": "De'Longhi My Coffee Lounge — wymagana ponowna autoryzacja",
+        "description": "Wprowadź hasło do My Coffee Lounge dla {email}, aby odnowić sesję konta.",
+        "data": {
+          "password": "Hasło"
+        }
+      },
+      "device": {
+        "title": "Wybierz ekspres do kawy",
+        "description": "Wybierz ekspres ze swojego konta My Coffee Lounge.",
+        "data": {
+          "device": "Ekspres"
+        }
+      },
+      "manual": {
+        "title": "Wprowadź numer seryjny ekspresu",
+        "description": "Użyj numeru seryjnego widocznego na ekspresie lub w My Coffee Lounge.",
+        "data": {
+          "serial_number": "Numer seryjny"
+        }
+      },
+      "lan": {
+        "title": "Ekspres w Twojej sieci lokalnej",
+        "description": "Potwierdź lokalny adres IP ekspresu {serial}. Jeśli pole jest puste lub adres się zmienił, znajdź go na liście podłączonych urządzeń w routerze.",
+        "data": {
+          "host": "Lokalny adres IP",
+          "cloud_only": "Używaj wyłącznie telemetrii chmurowej"
+        }
+      },
+      "verify_lan": {
+        "title": "Zatwierdź lokalny certyfikat",
+        "description": "Urządzenie pod adresem {host} przedstawiło ten odcisk SHA-256:\n\n`{fingerprint}`\n\nSprawdź, czy ten adres należy do ekspresu {serial}. Zatwierdzenie przy pierwszym użyciu opiera się na Twojej sieci lokalnej. Odcisk widziany z innego urządzenia w tej samej sieci jest jedynie sprawdzeniem spójności. Zatwierdzaj tylko w zaufanej sieci. W przeciwnym razie włącz telemetrię chmurową i używaj wyłącznie jej.",
+        "data": {
+          "verified_fingerprint": "Ufam tej sieci i zatwierdzam ten certyfikat",
+          "change_address": "Wprowadź inny adres IP",
+          "cloud_only": "Używaj wyłącznie telemetrii chmurowej"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Nieprawidłowe dane logowania do My Coffee Lounge",
+      "all_pools_unauthorized": "Logowanie nie powiodło się we wszystkich regionach konta (UE, EU_US, CH). Twoje konto mogło zostać utworzone przez stronę rejestracji w aplikacji (OAuth2/OIDC), która używa innej ścieżki uwierzytelniania niż logowanie bezpośrednie. Sprawdź, czy hasło jest poprawne, a następnie otwórz zgłoszenie w repozytorium integracji na GitHubie, aby umożliwić dalsze sprawdzenie.",
+      "cannot_connect": "Nie można połączyć się z ekspresem w sieci LAN",
+      "unknown": "Nieoczekiwany błąd",
+      "cannot_login": "Nie można połączyć się z My Coffee Lounge. Spróbuj ponownie.",
+      "discovery_unavailable": "Katalog urządzeń My Coffee Lounge jest niedostępny. Możesz ręcznie wprowadzić dane ekspresu.",
+      "invalid_device": "Wybierz ekspres z listy.",
+      "invalid_serial": "Wprowadź numer seryjny ekspresu zgodnie z etykietą.",
+      "invalid_host": "Wprowadź prywatny adres IPv4 lub unikalny lokalny adres IPv6.",
+      "fingerprint_not_verified": "Zatwierdź certyfikat, aby kontynuować z dostępem lokalnym.",
+      "certificate_changed": "Certyfikat zmienił się podczas konfiguracji. Sprawdź adres i ponownie przejrzyj certyfikat.",
+      "lan_auth_rejected": "Ekspres odrzucił sesję konta dla tego numeru seryjnego. Sprawdź, czy adres należy do wybranego ekspresu.",
+      "cloud_only_unavailable": "Aby kontynuować bez dostępu do sieci LAN, należy włączyć telemetrię chmurową.",
+      "serial_mismatch": "Urządzenie zgłosiło inny numer seryjny. Wprowadź adres wybranego ekspresu."
+    },
+    "abort": {
+      "already_configured": "Ten ekspres jest już skonfigurowany",
+      "reauth_successful": "Ponowna autoryzacja zakończona pomyślnie",
+      "no_devices": "Na tym koncie My Coffee Lounge nie znaleziono ekspresów.",
+      "entry_missing": "Nie można znaleźć wpisu integracji.",
+      "reconfigure_successful": "Połączenie z ekspresem zostało zaktualizowane."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "water_filter_installed": {
+        "name": "Filtr wody zainstalowany"
+      },
+      "connected": {
+        "name": "Połączono"
+      },
+      "cloud_dispensing_error": {
+        "name": "Błąd dozowania"
+      },
+      "beep_enabled": {
+        "name": "Sygnał dźwiękowy włączony"
+      },
+      "energy_saving_enabled": {
+        "name": "Tryb oszczędzania energii włączony"
+      },
+      "cloud_broken_grinder": {
+        "name": "Uszkodzony młynek"
+      },
+      "cloud_bubble": {
+        "name": "Pęcherzyk powietrza"
+      },
+      "cloud_no_coffee_beans": {
+        "name": "Brak ziaren kawy"
+      },
+      "cloud_brew_unit_cleaning": {
+        "name": "Wymagane czyszczenie zaparzacza"
+      },
+      "cloud_cleaning": {
+        "name": "Wymagane czyszczenie"
+      },
+      "cloud_descale": {
+        "name": "Wymagane odkamienianie"
+      },
+      "cloud_drain": {
+        "name": "Wymagane spuszczenie wody"
+      },
+      "cloud_fan": {
+        "name": "Wentylator"
+      },
+      "cloud_fridge": {
+        "name": "Lodówka"
+      },
+      "cloud_ground_fine": {
+        "name": "Zbyt drobne mielenie"
+      },
+      "cloud_heater_ntc": {
+        "name": "Błąd czujnika NTC podgrzewacza"
+      },
+      "cloud_tank_level": {
+        "name": "Poziom wody w zbiorniku"
+      },
+      "cloud_imbocco": {
+        "name": "Zatkany wylew (imbocco)"
+      },
+      "cloud_infuser": {
+        "name": "Infuzor"
+      },
+      "cloud_motor_pos": {
+        "name": "Błąd położenia silnika"
+      },
+      "cloud_general_fault": {
+        "name": "Błąd ogólny"
+      },
+      "cloud_tank_presence": {
+        "name": "Brak zbiornika wody"
+      },
+      "cloud_ui_memory": {
+        "name": "Błąd pamięci interfejsu"
+      },
+      "cloud_water_filter": {
+        "name": "Wymień filtr wody"
+      },
+      "cloud_wifi_down": {
+        "name": "Wi-Fi rozłączone"
+      },
+      "cloud_grounds_container": {
+        "name": "Pojemnik na fusy pełny"
+      },
+      "cloud_grinder1_zsw": {
+        "name": "Przełącznik młynka 1"
+      },
+      "cloud_hot_jug": {
+        "name": "Dzbanek na gorące mleko"
+      },
+      "cloud_jug": {
+        "name": "Dzbanek na mleko"
+      },
+      "cloud_motor_down_switch": {
+        "name": "Dolny przełącznik zaparzacza"
+      },
+      "cloud_motor_up_switch": {
+        "name": "Górny przełącznik zaparzacza"
+      },
+      "cloud_low_water": {
+        "name": "Niski poziom wody"
+      },
+      "cloud_drip_tray_presence": {
+        "name": "Taca ociekowa na miejscu"
+      },
+      "cloud_spout_presence": {
+        "name": "Wylewka wody na miejscu"
+      },
+      "cloud_switch": {
+        "name": "Przełącznik"
+      },
+      "cloud_clean_cold": {
+        "name": "Cykl czyszczenia na zimno"
+      },
+      "cloud_clean_hot": {
+        "name": "Cykl czyszczenia na gorąco"
+      },
+      "cloud_hot_carafe_clean_selector": {
+        "name": "Selektor CLEAN gorącej karafki mlecznej"
+      },
+      "hot_milk_carafe_rinse_in_progress": {
+        "name": "Trwa płukanie gorącej karafki mlecznej"
+      },
+      "cloud_idf_cold": {
+        "name": "Zimna karafka mleczna (IDF)"
+      },
+      "cloud_idf_hot": {
+        "name": "Gorący system mleczny (IDF)"
+      },
+      "cloud_steam_wand": {
+        "name": "Rurka pary"
+      },
+      "cloud_peripheral_tank_presence": {
+        "name": "Zbiornik wody na miejscu"
+      },
+      "cloud_accessory_none": {
+        "name": "Brak akcesoriów"
+      },
+      "cloud_accessory_water": {
+        "name": "Akcesorium wodne"
+      },
+      "idle": {
+        "name": "Bezczynny"
+      }
+    },
+    "sensor": {
+      "connection_id": {
+        "name": "ID połączenia LAN"
+      },
+      "serial_number": {
+        "name": "Numer seryjny"
+      },
+      "descale_count": {
+        "name": "Liczba odkamienień"
+      },
+      "coffee_temperature_code": {
+        "name": "Kod temperatury kawy"
+      },
+      "grounds_count_raw": {
+        "name": "Liczba fusów (surowe)"
+      },
+      "water_total_raw": {
+        "name": "Łączna ilość wody (surowe)"
+      },
+      "water_filter_registration_count": {
+        "name": "Liczba rejestracji filtra wody"
+      },
+      "descale_progress": {
+        "name": "Postęp odkamieniania"
+      },
+      "water_filter_usage": {
+        "name": "Użycie filtra wody"
+      },
+      "grounds_container_fill": {
+        "name": "Napełnienie pojemnika na fusy"
+      },
+      "auto_off_delay": {
+        "name": "Opóźnienie automatycznego wyłączania"
+      },
+      "lan_ip": {
+        "name": "Adres IP LAN"
+      },
+      "brew_count": {
+        "name": "Liczba zaparzeń"
+      },
+      "hot_brew_count": {
+        "name": "Liczba zaparzeń na gorąco"
+      },
+      "cold_brew_count": {
+        "name": "Liczba zaparzeń na zimno"
+      },
+      "recipe_brew_count": {
+        "name": "Liczba zaparzeń przepisu {recipe_id}"
+      },
+      "recipe_espresso_brew_count": {
+        "name": "Liczba zaparzeń Espresso"
+      },
+      "recipe_cappuccino_mix_brew_count": {
+        "name": "Liczba zaparzeń Cappuccino Mix"
+      },
+      "recipe_galao_brew_count": {
+        "name": "Liczba zaparzeń Galão"
+      },
+      "recipe_filter_coffee_brew_count": {
+        "name": "Liczba zaparzeń kawy filtrowanej"
+      },
+      "recipe_americano_brew_count": {
+        "name": "Liczba zaparzeń Americano"
+      },
+      "recipe_flat_white_brew_count": {
+        "name": "Liczba zaparzeń Flat White"
+      },
+      "recipe_cappuccino_brew_count": {
+        "name": "Liczba zaparzeń Cappuccino"
+      },
+      "recipe_latte_macchiato_brew_count": {
+        "name": "Liczba zaparzeń Latte Macchiato"
+      },
+      "recipe_tea_brew_count": {
+        "name": "Liczba zaparzeń herbaty"
+      },
+      "recipe_cafe_con_leche_brew_count": {
+        "name": "Liczba zaparzeń Café con Leche"
+      },
+      "recipe_mild_filter_brew_count": {
+        "name": "Liczba zaparzeń Mild Filter"
+      },
+      "recipe_caffe_crema_brew_count": {
+        "name": "Liczba zaparzeń Caffè Crema"
+      },
+      "recipe_black_eye_brew_count": {
+        "name": "Liczba zaparzeń Black Eye"
+      },
+      "recipe_iced_cappuccino_brew_count": {
+        "name": "Liczba zaparzeń Iced Cappuccino"
+      },
+      "recipe_caffelatte_brew_count": {
+        "name": "Liczba zaparzeń Caffelatte"
+      },
+      "recipe_iced_flat_white_brew_count": {
+        "name": "Liczba zaparzeń Iced Flat White"
+      },
+      "recipe_cold_brew_latte_brew_count": {
+        "name": "Liczba zaparzeń Cold Brew Latte"
+      },
+      "recipe_iced_latte_macchiato_brew_count": {
+        "name": "Liczba zaparzeń Iced Latte Macchiato"
+      },
+      "stopped_brew_count": {
+        "name": "Liczba przerwanych zaparzeń"
+      },
+      "visible_drinks_count": {
+        "name": "Widoczne napoje"
+      },
+      "brewing_error_count": {
+        "name": "Liczba błędów parzenia"
+      },
+      "brewing_hours": {
+        "name": "Zgłoszone przedziały czasu parzenia"
+      },
+      "cloud_operating_state": {
+        "name": "Stan pracy"
+      },
+      "cloud_current_mode": {
+        "name": "Bieżący tryb (surowy kod)"
+      },
+      "cloud_function_progress": {
+        "name": "Bieżący postęp funkcji (surowy kod)"
+      },
+      "cloud_dispensing_value": {
+        "name": "Wartość dozowania (surowe)"
+      },
+      "cloud_display_firmware": {
+        "name": "Firmware wyświetlacza"
+      },
+      "cloud_mainboard_firmware": {
+        "name": "Firmware płyty głównej"
+      },
+      "cloud_machine_model": {
+        "name": "Model ekspresu"
+      },
+      "cloud_languages": {
+        "name": "Języki"
+      },
+      "cloud_grind_levels": {
+        "name": "Poziomy mielenia"
+      },
+      "cloud_drink_groups": {
+        "name": "Grupy napojów"
+      },
+      "cloud_custom_drinks": {
+        "name": "Maksymalna liczba własnych napojów"
+      },
+      "cloud_bean_adapt_type": {
+        "name": "Typ Bean Adapt"
+      },
+      "cloud_display_type": {
+        "name": "Typ wyświetlacza"
+      },
+      "cloud_grinder_type": {
+        "name": "Typ młynka"
+      },
+      "cloud_bean_hopper_type": {
+        "name": "Typ pojemnika na ziarna"
+      },
+      "cloud_graphics_version": {
+        "name": "Wersja grafiki"
+      },
+      "cloud_water_hardness_options": {
+        "name": "Opcje twardości wody"
+      },
+      "cloud_eco_mode_options": {
+        "name": "Opcje trybu Eco"
+      },
+      "cloud_sound_options": {
+        "name": "Opcje dźwięku"
+      },
+      "cloud_dictionaries": {
+        "name": "Słowniki"
+      },
+      "cloud_statistics_types": {
+        "name": "Typy statystyk"
+      },
+      "cloud_profile_colors": {
+        "name": "Kolory profili"
+      },
+      "cloud_recipe_name_length": {
+        "name": "Długość nazwy przepisu"
+      },
+      "cloud_user_profile_name_length": {
+        "name": "Długość nazwy profilu użytkownika"
+      },
+      "cloud_bean_profile_name_length": {
+        "name": "Długość nazwy profilu ziaren"
+      },
+      "cloud_supported_accessories": {
+        "name": "Obsługiwane akcesoria"
+      },
+      "cloud_coffee_moments": {
+        "name": "Obsługa Coffee Moments"
+      },
+      "cloud_extra_shot": {
+        "name": "Obsługa funkcji Extra Shot"
+      },
+      "cloud_mug_to_go": {
+        "name": "Obsługa funkcji Mug To Go"
+      },
+      "cloud_water_drain_support": {
+        "name": "Obsługa spuszczania wody"
+      },
+      "cloud_step_description": {
+        "name": "Opis kroku"
+      },
+      "cloud_wifi_firmware": {
+        "name": "Firmware Wi-Fi"
+      },
+      "cloud_cloud_agent_version": {
+        "name": "Wersja agenta chmury"
+      },
+      "cloud_machine_model_main": {
+        "name": "Model płyty głównej"
+      },
+      "cloud_machine_user_profiles": {
+        "name": "Profile użytkowników"
+      },
+      "cloud_user_profile_icons": {
+        "name": "Ikony profili użytkowników"
+      },
+      "cloud_coffee_temperatures": {
+        "name": "Temperatury kawy"
+      },
+      "cloud_auto_turn_off_options": {
+        "name": "Czasy automatycznego wyłączania (min)"
+      },
+      "last_report": {
+        "name": "Ostatni raport"
+      },
+      "statistics_updated": {
+        "name": "Statystyki zaktualizowane"
+      },
+      "status_read_at": {
+        "name": "Ostatni odczyt stanu"
+      },
+      "statistics_read_at": {
+        "name": "Ostatni odczyt statystyk"
+      },
+      "attached_accessory": {
+        "name": "Podłączone akcesorium",
+        "state": {
+          "water_spout": "Wylewka wody",
+          "hot_carafe": "Gorąca karafka mleczna",
+          "cold_carafe": "Zimna karafka mleczna",
+          "steam_wand": "Rurka pary",
+          "none": "Brak"
+        }
+      }
+    },
+    "select": {
+      "favorite_drink": {
+        "name": "Ulubiony napój"
+      },
+      "brew_recipe": {
+        "name": "Przepis",
+        "state": {
+          "espresso": "Espresso"
+        }
+      },
+      "brew_profile": {
+        "name": "Profil",
+        "state": {
+          "profile_1": "Profil 1"
+        }
+      }
+    },
+    "button": {
+      "warm_up": {
+        "name": "Rozgrzewanie"
+      },
+      "brew": {
+        "name": "Zaparz"
+      }
+    }
+  },
+  "options": {
+    "error": {
+      "lan_verification_required": "Przed wyłączeniem telemetrii chmurowej zweryfikuj certyfikat ekspresu w opcji Skonfiguruj ponownie.",
+      "invalid_drink_favorites": "Wprowadź do 50 unikalnych nazw napojów, każdą w osobnym wierszu, maksymalnie 255 znaków.",
+      "warmup_storage_error": "Nie udało się zapisać opcji rozgrzewania. Sprawdź pamięć Home Assistant i spróbuj ponownie.",
+      "brew_pilot_connection_required": "Pilot parzenia wymaga telemetrii chmurowej i zweryfikowanego połączenia lokalnego.",
+      "brew_pilot_storage_error": "Nie udało się zapisać opcji pilota. Sprawdź pamięć Home Assistant i spróbuj ponownie."
+    },
+    "step": {
+      "init": {
+        "title": "Opcje De'Longhi Daedalus",
+        "data": {
+          "cloud_telemetry": "Telemetria chmurowa tylko do odczytu: pobiera bieżący stan z chmury De'Longhi co 2 minuty. Nigdy nie wysyła komend. Zmiana tej opcji przeładowuje integrację.",
+          "drink_favorites": "Nazwy ulubionych napojów",
+          "drink_visibility": "Pokaż liczbę widocznych napojów (wymaga telemetrii chmurowej)",
+          "aromatic_warmup": "Włącz opcję Rozgrzewanie dla ekspresów ECAM630.70 (UE; firmware UI i płyty głównej 1.2.0, Wi-Fi 2.5.3) lub ECAM47070 (eksperymentalnie, bez blokady wersji firmware). Po uruchomieniu ekspres może wypuścić gorącą wodę do płukania.",
+          "brew_pilot": "Włącz pilota Espresso dla ECAM47080 (wymaga obecności osoby). Parzenie nalewa gorący płyn."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_favorite_drink": {
+      "message": "Ten napój nie jest już na liście ulubionych."
+    }
+  },
+  "issues": {
+    "verify_lan": {
+      "title": "Sprawdź dostęp lokalny do ekspresu {serial}",
+      "description": "Home Assistant nie mógł potwierdzić lokalnego połączenia z tym ekspresem. Otwórz [De'Longhi Daedalus](/config/integrations/integration/delonghi_daedalus), wybierz **Skonfiguruj ponownie** z menu wpisu ekspresu i sprawdź adres oraz certyfikat."
+    }
+  }
+}

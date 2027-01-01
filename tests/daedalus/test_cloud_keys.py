@@ -120,7 +120,7 @@ def test_discovery_skips_keys_with_the_same_truncated_id() -> None:
     assert discovery.discover({"status_flat": {f"{prefix}.second": 2}}) == []
 
 
-@pytest.mark.parametrize("lang", ["en", "fr"])
+@pytest.mark.parametrize("lang", ["en", "fr", "pl"])
 def test_translations_cover_every_known_key(lang: str) -> None:
     data = json.loads((TRANSLATIONS_DIR / f"{lang}.json").read_text(encoding="utf-8"))
     entity = data["entity"]
