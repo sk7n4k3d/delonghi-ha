@@ -24,7 +24,7 @@ Home Assistant custom integration for Wi-Fi-enabled De'Longhi coffee machines, i
 > monorepo under `custom_components/delonghi_daedalus/`, and the companion repo packages its releases.
 >
 > Daedalus ≥ 0.4.0 optional **cloud telemetry** (read-only, opt-in) maps the known AWS shadow
-> fields to named entities (EN/FR/RO) — alarms surface as `binary_sensor` (`problem`). Field mapping
+> fields to named entities (EN/FR/RO/PL) — alarms surface as `binary_sensor` (`problem`). Field mapping
 > credits: @mimasek71 (issue #18). Example Lovelace card:
 > [`docs/daedalus-cloud-card.yaml`](docs/daedalus-cloud-card.yaml).
 > [See current alerts and care reminders](docs/daedalus-attention.md) on one dashboard card.
