@@ -100,6 +100,46 @@ def test_polling_alive_requires_a_session() -> None:
 
 
 @pytest.mark.skipif(not _HAS_AIOHTTP, reason="aiohttp not installed")
+def test_real_poll_age_survives_reset_and_handshake(monkeypatch: pytest.MonkeyPatch) -> None:
+    """2027-01-02 report: a 4 h 50 poll gap in which every reset +
+    handshake re-seeded the freshness window, so poll_age read
+    seconds-old and the monitor recovery claimed polling was healthy
+    2,119 s after the last actual GET. The real poll clock must keep
+    ageing across resets and handshakes; only a real poll restarts it."""
+    from custom_components.delonghi_coffee import lan as lan_module
+
+    server = _make_server()
+    fake_clock = [1000.0]
+    monkeypatch.setattr(lan_module.time, "monotonic", lambda: fake_clock[0])
+
+    async def run() -> None:
+        await server._handle_handshake(_MockRequest(_make_handshake_body()))
+        # A handshake alone is not a poll: no real age yet.
+        assert server.real_poll_age() is None
+        assert server.poll_age() is None
+
+        await server._handle_command_poll(_MockRequest())
+        assert server.real_poll_age() == 0.0
+        real_stamp = server.last_real_poll_utc
+        assert real_stamp is not None
+
+        fake_clock[0] += 2119.0
+        server.reset_session()
+        await server._handle_handshake(_MockRequest(_make_handshake_body()))
+        # The seeded window makes the new session polling-alive again,
+        # but the real age — and its timestamp — are untouched.
+        assert server.is_polling_alive(max_age=300.0) is True
+        assert server.real_poll_age() == 2119.0
+        assert server.poll_age() == 2119.0
+        assert server.last_real_poll_utc == real_stamp
+
+        await server._handle_command_poll(_MockRequest())
+        assert server.real_poll_age() == 0.0
+
+    asyncio.run(run())
+
+
+@pytest.mark.skipif(not _HAS_AIOHTTP, reason="aiohttp not installed")
 def test_pending_age_tracks_oldest_queued_command(monkeypatch: pytest.MonkeyPatch) -> None:
     """pending_age ages from the first enqueue into an empty queue,
     survives younger enqueues, and clears when the queue drains."""

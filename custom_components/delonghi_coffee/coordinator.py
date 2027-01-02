@@ -1481,6 +1481,23 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return False
         if now < self._lan_reregister_next_at:
             return False
+        # Issue #148, 2027-01-02: this recovery is only meaningful
+        # while polling is genuinely healthy. poll_age() is the real
+        # data-plane clock (never handshake-seeded, never reset), so
+        # a device that has not actually polled or pushed for a full
+        # stale interval is in a poll stall, not in this branch's
+        # case — the stall/stale paths own it. Before this check the
+        # recovery fired at 09:27 claiming "polling healthy" 2,119 s
+        # after the last actual GET, and queued another 0x75 onto a
+        # queue the module was not draining.
+        real_age = server.poll_age()
+        if real_age is not None and real_age > LAN_SESSION_STALE_SECONDS:
+            _LAN_LOGGER.debug(
+                "Monitor recovery not due: no real command poll or push for %.0fs "
+                "(poll stall, not healthy polling — issue #148)",
+                real_age,
+            )
+            return False
         # Issue #148: every missed recovery in the reporter's 85-attempt
         # table had a data_request echo POST overlapping the warning —
         # the device used the data plane (poll or push) seconds before
@@ -1596,7 +1613,16 @@ class DeLonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._lan_reregister_backoff * 2, LAN_MONITOR_REREGISTER_BACKOFF_MAX_SECONDS
                 )
                 try:
-                    await self.send_command_lan(self.api.monitor_command())
+                    # ttl_guard (issue #148, 2027-01-02): a 0x75 queued
+                    # while the module is not polling must expire like
+                    # brew/cancel commands do. Without it, six monitor
+                    # requests queued during one stall were still in
+                    # the queue hours later and drained in order after
+                    # reconnect, the oldest carrying a timestamp from
+                    # 2.5 h earlier. With the TTL, a newer request
+                    # effectively supersedes older uncollected ones:
+                    # they are dropped at pickup, never delivered.
+                    await self.send_command_lan(self.api.monitor_command(), ttl_guard=True)
                 except Exception as err:  # noqa: BLE001 — recovery must still re-register
                     _LAN_LOGGER.debug("LAN monitor request queueing failed: %s", err)
                 for wake in (self.api.ping_connected, self.api.request_monitor):

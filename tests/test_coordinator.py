@@ -1603,7 +1603,7 @@ class TestLanMonitorOverlay:
         # on the LAN queue and wake the cloud side unconditionally —
         # ping_connected succeeding is exactly why request_monitor was
         # never sent by the keepalive fallback.
-        coord.send_command_lan.assert_awaited_once_with(b"\x0d\x05\x75\x0f\xda\x25")
+        coord.send_command_lan.assert_awaited_once_with(b"\x0d\x05\x75\x0f\xda\x25", ttl_guard=True)
         coord.api.ping_connected.assert_called_once_with(coord.dsn)
         coord.api.request_monitor.assert_called_once_with(coord.dsn)
         # Backoff armed: an immediate second tick must not churn again.
@@ -1654,7 +1654,7 @@ class TestLanMonitorOverlay:
             _run(coord._lan_session_tick(None))
         coord._lan_server.reset_session.assert_called_once()
         coord._lan_open_session.assert_awaited_once()
-        coord.send_command_lan.assert_awaited_once_with(b"\x0d\x05\x75\x0f\xda\x25")
+        coord.send_command_lan.assert_awaited_once_with(b"\x0d\x05\x75\x0f\xda\x25", ttl_guard=True)
 
     def test_recovery_deferred_once_after_recent_device_activity(self):
         """#148: every miss in the 85-attempt table overlapped a
@@ -1709,6 +1709,19 @@ class TestLanMonitorOverlay:
         coord._lan_open_session.assert_awaited_once()
         # The stall path only re-opens; queueing a monitor request is
         # the recovery branch's job, not this one's.
+        coord.send_command_lan.assert_not_awaited()
+
+    def test_no_monitor_recovery_when_real_poll_age_is_stalled(self):
+        """#148, 2027-01-02: the recovery claimed "polling healthy" and
+        queued another 0x75 at 09:27, 2,119 s after the last actual
+        GET, because the poll clock had been re-seeded by a handshake
+        after a reset. With the real poll age past the stale interval
+        the device is in a poll stall — recovery must not run."""
+        coord = self._recovery_coord()
+        coord._lan_server.poll_age = MagicMock(return_value=2119.0)
+        with patch("custom_components.delonghi_coffee.coordinator.register_with_device", new_callable=AsyncMock):
+            _run(coord._lan_session_tick(None))
+        coord._lan_server.reset_session.assert_not_called()
         coord.send_command_lan.assert_not_awaited()
 
     def test_monitor_push_rearms_reregister_backoff(self):

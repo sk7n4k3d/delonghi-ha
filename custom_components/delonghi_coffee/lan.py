@@ -430,6 +430,16 @@ class DeLonghiLanServer:
         # is_polling_alive).
         self._last_poll: float | None = None
         self.last_poll_utc: str | None = None
+        # Last REAL data-plane use (command poll or datapoint push),
+        # kept separately from the handshake-seeded freshness window
+        # above and preserved across reset_session: on 2027-01-02 the
+        # reporter showed a 4 h 50 poll gap during which every reset +
+        # handshake re-seeded the window, so the monitor recovery kept
+        # reporting "polling healthy" 2,119 s after the last actual GET
+        # (issue #148). This clock is never seeded and never reset —
+        # it answers "when did the device last really poll or push".
+        self._last_real_poll: float | None = None
+        self.last_real_poll_utc: str | None = None
         self._seq = 0
         self._pending: asyncio.Queue[tuple[dict[str, Any], asyncio.Event]] = asyncio.Queue()
         # When the oldest queued command was enqueued (the queue is
@@ -490,7 +500,10 @@ class DeLonghiLanServer:
         self._seq = 0
         self._last_activity = 0.0
         self._last_poll = None
-        self.last_poll_utc = None
+        # _last_real_poll / last_poll_utc deliberately survive the
+        # reset: they record the last actual poll or push, and a reset
+        # must not make a long-silent device look freshly polled
+        # (issue #148, 2027-01-02 report).
         self._activity_epoch += 1
 
     @property
@@ -509,9 +522,29 @@ class DeLonghiLanServer:
         """Note real data-plane use: a command poll or a datapoint push.
 
         Handshakes deliberately never call this — see is_polling_alive.
+        Also stamps the real-poll clock, which handshakes never seed
+        and reset_session never clears (issue #148).
         """
-        self._last_poll = time.monotonic()
-        self.last_poll_utc = datetime.now(UTC).isoformat()
+        now = time.monotonic()
+        self._last_poll = now
+        self._last_real_poll = now
+        stamp = datetime.now(UTC).isoformat()
+        self.last_poll_utc = stamp
+        self.last_real_poll_utc = stamp
+
+    def real_poll_age(self) -> float | None:
+        """Seconds since the last ACTUAL command poll or datapoint push.
+
+        Unlike the freshness window behind is_polling_alive, this is
+        never seeded by a handshake and never cleared by
+        reset_session, so it stays truthful across recovery resets
+        (issue #148: 2,119 s at a moment the seeded window claimed
+        polling was healthy). None when the device has never polled
+        or pushed since startup.
+        """
+        if self._last_real_poll is None:
+            return None
+        return time.monotonic() - self._last_real_poll
 
     @property
     def has_pending(self) -> bool:
@@ -533,16 +566,17 @@ class DeLonghiLanServer:
     def poll_age(self) -> float | None:
         """Seconds since the device last used the data plane.
 
-        Covers command polls and datapoint pushes alike (handshakes
-        never refresh this clock — see ``_record_poll_activity``).
-        None when the device has not polled or pushed since the
-        session was (re)opened. The monitor recovery uses it to spot
-        device activity still in flight when recovery comes due
-        (issue #148).
+        Covers command polls and datapoint pushes alike. This is the
+        REAL poll clock (see ``real_poll_age``): a handshake opening a
+        freshness window for a new session does not refresh it, and a
+        session reset does not clear it — before 2027-01-02 the window
+        clock was used here, so after each recovery reset the age read
+        as seconds-old while the device had not actually polled for
+        hours (issue #148). The monitor recovery uses it to spot
+        device activity still in flight when recovery comes due, and
+        to avoid claiming polling is healthy when it is not.
         """
-        if self._last_poll is None:
-            return None
-        return time.monotonic() - self._last_poll
+        return self.real_poll_age()
 
     @property
     def queue_depth(self) -> int:
@@ -769,8 +803,12 @@ class DeLonghiLanServer:
                 # the device gets one stale interval to produce its
                 # first poll or push. Later handshakes must NOT renew
                 # this — a module that handshakes forever without
-                # polling is exactly the issue #148 stall.
-                self._record_poll_activity()
+                # polling is exactly the issue #148 stall. Seed ONLY
+                # the window clock: the real poll clock
+                # (_last_real_poll / poll_age) must keep ageing across
+                # resets, or every reset makes a stalled device look
+                # freshly polled (2027-01-02 report, issue #148).
+                self._last_poll = time.monotonic()
 
         _LAN_LOGGER.info(
             "handshake ok (dsn=%s peer=%s time_1=%d time_2=%d)",
@@ -920,6 +958,7 @@ class DeLonghiLanServer:
                 "seq": self._seq,
                 "queue_depth": self._pending.qsize(),
                 "last_poll_utc": self.last_poll_utc,
+                "last_real_poll_utc": self.last_real_poll_utc,
                 "pending_age_seconds": self.pending_age(),
             }
         )
