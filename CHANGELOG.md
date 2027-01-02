@@ -3,6 +3,32 @@
 All notable changes to this integration are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.9.24] — 2027-01-02
+
+### Fixed
+
+- **Horloge de poll réelle conservée entre les resets (#148).** Le
+  rapport terrain du 02/01 a montré un trou de 4 h 50 entre polls de
+  commandes : chaque reset de session effaçait l'horloge de poll et
+  le handshake suivant la réamorçait, si bien que la récupération
+  monitor a annoncé « polling healthy » 2 119 s après le dernier GET
+  réel. L'horloge réelle (polls et pushes uniquement, jamais amorcée
+  par un handshake, jamais effacée par un reset) est désormais tenue
+  séparément ; `poll_age()` la retourne, et la récupération monitor
+  ne se déclenche plus quand l'âge réel dépasse l'intervalle de
+  stale — c'est un stall de poll, pas un polling sain. Aucun
+  avertissement `LAN poll stall` n'avait été émis pendant le trou :
+  les resets partaient par la branche session stale, ce que la
+  nouvelle horloge permet de distinguer dans les logs.
+- **Requêtes monitor en file : expiration (#148).** La récupération
+  mettait son `0x75` en file sans TTL : six requêtes accumulées
+  pendant le stall du 02/01 ont été drainées dans l'ordre après la
+  reconnexion, l'écho nu de 13:43 correspondant à la requête de
+  11:12. La requête monitor part désormais avec le même TTL de
+  120 s que les commandes brew/cancel ; une requête plus récente
+  remplace de fait les anciennes non collectées, qui sont abandonnées
+  à la collecte et jamais livrées.
+
 ## [1.9.23] — 2027-01-01
 
 ### Fixed
